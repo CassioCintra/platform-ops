@@ -2,8 +2,8 @@ import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-from client import (CONSUL, GATEWAY, MAILPIT, PASSWORD, WORKSPACE_SERVICE,
-                    application_token, call, sql, user_token, wait_for)
+from client import (CONSUL, GATEWAY, HOME, MAILPIT, PASSWORD, WORKSPACE_SERVICE,
+                    UserSession, application_token, call, claims, sql, wait_for)
 
 ACME = "7a1c0e2e-4d5b-4c8e-9f10-2b3c4d5e6f70"
 ACME_URL = f"{GATEWAY}/workspaces/{ACME}"
@@ -153,7 +153,48 @@ def test_admins_demoting_each_other(ana, bob, attempts=40):
     sql(WORKSPACE_DB, f"UPDATE workspace_members SET role = 'ADMIN' WHERE workspace_id = '{ACME}'")
 
 
-def test_flags(ana, other_workspace):
+def test_workspace_tokens(ana_session, bob_session, other_workspace):
+    ana, bob = ana_session.identity, bob_session.identity
+
+    token = ana_session.workspace_token(ACME)
+    issued = claims(token)
+    check("token do workspace traz workspace e papel",
+          (issued["workspace_id"], issued["role"]) == (ACME, "ADMIN"), issued)
+    check("token do workspace dura 5 min", issued["exp"] - issued["iat"] == 300, issued)
+    check("token de identidade não traz workspace", "workspace_id" not in claims(ana), claims(ana))
+    check_status("token do workspace vale nele", 200, call("GET", f"{ACME_URL}/members", token))
+    check_status("token do workspace não vale em outro", 403,
+                 call("GET", f"{GATEWAY}/workspaces/{other_workspace}/members", token))
+    check_status("URL em maiúsculas não contorna a regra", 403,
+                 call("POST", f"{GATEWAY}/workspaces/{ACME.upper()}/access", ana_session.workspace_token(other_workspace)))
+
+    denied = bob_session.enter(other_workspace)
+    check("quem não é membro não troca o token", (denied[0], denied[1]["error"]) == (400, "access_denied"), denied)
+
+    change_role(ana, "bob", "VIEWER")
+    check("papel novo vale na próxima troca", claims(bob_session.workspace_token(ACME))["role"] == "VIEWER")
+
+    check_status("renovar o login", 200, ana_session.refresh())
+    check_status("login renovado troca o token", 200, ana_session.enter(ACME))
+
+
+def test_removed_member(ana_session, bob_session):
+    check_status("remover membro", 204, call("DELETE", f"{ACME_URL}/members/bob", ana_session.identity))
+    denied = bob_session.enter(ACME)
+    check("quem foi removido não troca o token", (denied[0], denied[1]["error"]) == (400, "access_denied"), denied)
+
+
+def test_logout(session):
+    check("antes do logout a sessão está aberta", session.is_logged_in())
+    check("logout volta para o início", session.logout() == HOME)
+    check("logout encerra a sessão", not session.is_logged_in())
+    check_status("logout impede a renovação", 400, session.refresh())
+    check_status("logout impede a troca", 400, session.enter(ACME))
+
+
+def test_flags(ana_session, bob_session, other_workspace):
+    ana = ana_session.workspace_token(ACME)
+    viewer = bob_session.workspace_token(ACME)
     application = application_token("order-service", "order-service-secret", "flags:read")
     flags_url = f"{GATEWAY}/flags/flags"
 
@@ -167,16 +208,23 @@ def test_flags(ana, other_workspace):
         return call("GET", f"{CONSUL}/kv/{key}?raw", headers={"X-Consul-Token": consul_token() or ""})
 
     check("workspace sem flags não dá acesso ao Consul", consul_token() is None)
-    check_status("criar flag", 201, call("POST", flags_url, application, {
-        "flagName": "new-checkout", "serviceName": "order-service", "type": "BOOLEAN",
-    }))
+    new_checkout = {"flagName": "new-checkout", "serviceName": "order-service", "type": "BOOLEAN"}
+    check_status("aplicação não cria flag", 403, call("POST", flags_url, application, new_checkout))
+    check_status("VIEWER não cria flag", 403, call("POST", flags_url, viewer, new_checkout))
+    check_status("ADMIN cria flag", 201, call("POST", flags_url, ana, new_checkout))
+    call("PATCH", f"{ACME_URL}/members/bob/role", ana, {"role": "EDITOR"})
+    editor = bob_session.workspace_token(ACME)
     check("flag chega desligada ao Consul",
           wait_for(lambda: flag_in_consul() == (200, {"enabled": False})), flag_in_consul())
-    check_status("ligar flag", 200, call("PATCH", f"{flags_url}/new-checkout", application, {"enabled": True}))
+    check_status("EDITOR liga flag", 200, call("PATCH", f"{flags_url}/new-checkout", editor, {"enabled": True}))
     check("flag chega ligada ao Consul",
           wait_for(lambda: flag_in_consul() == (200, {"enabled": True})), flag_in_consul())
     check_status("aplicação não lê outro workspace", 403, flag_in_consul(workspace=other_workspace))
-    check_status("pessoa sem workspace no token recebe 403", 403, call("GET", flags_url, ana))
+    check_status("aplicação não apaga flag", 403, call("DELETE", f"{flags_url}/new-checkout", application))
+    check_status("VIEWER não altera flag", 403, call("PATCH", f"{flags_url}/new-checkout", viewer, {"enabled": False}))
+    check_status("VIEWER vê as flags", 200, call("GET", flags_url, viewer))
+    check_status("aplicação vê as flags", 200, call("GET", flags_url, application))
+    check_status("pessoa sem workspace no token recebe 403", 403, call("GET", flags_url, ana_session.identity))
 
 
 def test_audit(ana):
@@ -190,15 +238,20 @@ def test_audit(ana):
 def main():
     create_users()
     create_acme_with_ana_as_admin()
-    ana, bob, carol = (user_token(username) for username in ("ana", "bob", "carol"))
+    sessions = [UserSession(username) for username in ("ana", "bob", "carol")]
+    ana_session, bob_session, _ = sessions
+    ana, bob, carol = (session.identity for session in sessions)
 
     beta = test_workspaces(ana, bob)
     test_expired_invite_is_renewed(ana, bob, carol)
     test_revoked_invite(ana, carol)
     test_roles(ana, bob)
     test_admins_demoting_each_other(ana, bob)
-    test_flags(ana, beta)
-    test_audit(ana)
+    test_workspace_tokens(ana_session, bob_session, beta)
+    test_flags(ana_session, bob_session, beta)
+    test_removed_member(ana_session, bob_session)
+    test_audit(ana_session.identity)
+    test_logout(ana_session)
 
     print(f"\n{results.count(True)} ok, {results.count(False)} falhas")
     sys.exit(not all(results))

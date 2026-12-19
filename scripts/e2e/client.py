@@ -13,11 +13,25 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 
 COMPOSE_FILE = Path(__file__).resolve().parents[2] / "docker-compose.e2e.yml"
-AUTH = "http://localhost:9000"
 GATEWAY = "http://localhost:8090"
-WORKSPACE_SERVICE = "http://localhost:8082/users/v1"
-CONSUL = "http://localhost:8500/v1"
-MAILPIT = "http://localhost:18025/api/v1"
+
+
+def compose(*args):
+    return subprocess.run(["docker", "compose", "-f", COMPOSE_FILE, *args],
+                          check=True, capture_output=True, text=True).stdout.strip()
+
+
+def inside_network(service, port):
+    address = subprocess.run(
+        ["docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", compose("ps", "-q", service)],
+        check=True, capture_output=True, text=True).stdout.strip()
+    return f"http://{address}:{port}"
+
+
+MS_AUTH = inside_network("ms-auth", 9000)
+WORKSPACE_SERVICE = inside_network("ms-workspace-management", 8082) + "/users/v1"
+CONSUL = inside_network("consul", 8500) + "/v1"
+MAILPIT = inside_network("mailpit", 8025) + "/api/v1"
 CALLBACK = "http://app.switchboard.io/callback"
 HOME = "http://app.switchboard.io/"
 PASSWORD = "password-123"
@@ -52,8 +66,8 @@ def basic(client_id, secret):
     return {"Authorization": "Basic " + base64.b64encode(f"{client_id}:{secret}".encode()).decode()}
 
 
-def auth_call(path, params, headers):
-    request = urllib.request.Request(f"{AUTH}{path}", urlencode(params).encode(), headers)
+def auth_call(path, params, headers, server=GATEWAY):
+    request = urllib.request.Request(f"{server}{path}", urlencode(params).encode(), headers)
     try:
         response = urllib.request.urlopen(request, timeout=30)
     except urllib.error.HTTPError as error:
@@ -103,7 +117,7 @@ class UserSession:
 
     def logout(self):
         auth_call("/oauth2/revoke", {"token": self.refresh_token}, BFF)
-        return self._visit(f"{AUTH}/connect/logout?" + urlencode({
+        return self._visit(f"{GATEWAY}/connect/logout?" + urlencode({
             "id_token_hint": self.id_token,
             "client_id": "bff-dashboard",
             "post_logout_redirect_uri": HOME,
@@ -118,11 +132,14 @@ class UserSession:
             response = self.browser.open(urllib.request.Request(url, data, {"Accept": "text/html"}), timeout=30)
         except urllib.error.HTTPError as error:
             response = error
-        return response.headers.get("Location"), response.read().decode()
+        location = response.headers.get("Location")
+        if location and not location.startswith(("/", GATEWAY, CALLBACK, HOME)):
+            raise AssertionError(f"redirecionou para fora do gateway: {location}")
+        return location, response.read().decode()
 
     def _authorize(self, verifier):
         digest = hashlib.sha256(verifier.encode()).digest()
-        return self._visit(f"{AUTH}/oauth2/authorize?" + urlencode({
+        return self._visit(f"{GATEWAY}/oauth2/authorize?" + urlencode({
             "response_type": "code",
             "client_id": "bff-dashboard",
             "redirect_uri": CALLBACK,
@@ -133,11 +150,11 @@ class UserSession:
 
     def _authorization_code(self, username, verifier):
         self._authorize(verifier)
-        _, login_page = self._visit(f"{AUTH}/login")
+        _, login_page = self._visit(f"{GATEWAY}/login")
         csrf = re.search(r'name="_csrf"[^>]*value="([^"]+)"', login_page).group(1)
-        location, _ = self._visit(f"{AUTH}/login", {"username": username, "password": PASSWORD, "_csrf": csrf})
+        location, _ = self._visit(f"{GATEWAY}/login", {"username": username, "password": PASSWORD, "_csrf": csrf})
         while location and not location.startswith(CALLBACK):
-            location, _ = self._visit(urljoin(AUTH, location))
+            location, _ = self._visit(urljoin(GATEWAY, location))
         return parse_qs(urlparse(location).query)["code"][0]
 
 
@@ -152,7 +169,7 @@ def application_token(client_id, secret, scope):
 
 def request_application_token(client_id, secret, scope="flags:read"):
     return auth_call("/oauth2/token", {"grant_type": "client_credentials", "scope": scope},
-                     basic(client_id, secret))
+                     basic(client_id, secret), server=MS_AUTH)
 
 
 def consul_login(token):
@@ -162,20 +179,21 @@ def consul_login(token):
 
 @contextmanager
 def paused(service):
-    compose = ["docker", "compose", "-f", COMPOSE_FILE]
-    subprocess.run([*compose, "pause", service], check=True, capture_output=True)
+    compose("pause", service)
     try:
         yield
     finally:
-        subprocess.run([*compose, "unpause", service], check=True, capture_output=True)
+        compose("unpause", service)
 
 
 def sql(database, query):
-    return subprocess.check_output(
-        ["docker", "compose", "-f", COMPOSE_FILE, "exec", "-T", "postgres",
-         "psql", "-U", "postgres", "-d", database, "-tAc", query],
-        text=True,
-    ).strip()
+    return compose("exec", "-T", "postgres", "psql", "-U", "postgres", "-d", database, "-tAc", query)
+
+
+def published_services():
+    services = map(json.loads, compose("ps", "--format", "json").splitlines())
+    return sorted(service["Service"] for service in services
+                  if any(port["PublishedPort"] for port in service["Publishers"] or []))
 
 
 def wait_for(condition, timeout=30):

@@ -22,7 +22,8 @@ Ambientes das flags: `dev`, `staging` e `prod`.
 ```
 platform-ops/
 ├── docker-compose.consul.yml      # Consul com ACL + ms-auth (stack em uso)
-├── docker-compose.e2e.yml        # Todos os serviços, para o teste ponta a ponta
+├── docker-compose.e2e.yml        # Todos os serviços, só com o gateway acessível
+├── docker-compose.dev.yml        # Complemento que abre as portas para a sua máquina
 ├── docker/
 │   └── consul/setup.sh            # Configura o ACL do Consul (idempotente)
 ├── scripts/
@@ -81,15 +82,30 @@ Faz o build dos cinco serviços com o código local e verifica login, workspaces
 flags no Consul e auditoria. Cada execução começa com bancos vazios. Se algo falhar, os serviços
 ficam no ar para investigação.
 
+Só o `api-gateway` fica acessível de fora, em `http://localhost:8090`. O teste acessa o Consul, os
+e-mails (Mailpit) e as rotas internas pelos endereços da rede do Docker, o que exige Linux.
+
+### Desenvolvimento
+
+Para rodar um serviço pela IDE, o `docker-compose.dev.yml` abre as outras portas só para a sua máquina:
+
+```bash
+docker compose -f docker-compose.e2e.yml -f docker-compose.dev.yml up -d --build
+```
+
 | Serviço | Endereço |
 |---|---|
-| api-gateway | `http://localhost:8090` |
 | ms-auth | `http://localhost:9000` |
-| ms-workspace-management | `http://localhost:8082/users/v1` (direto, para as rotas fora do gateway) |
+| ms-workspace-management | `http://localhost:8082/users/v1` |
+| ms-feature-flags-management | `http://localhost:8081/feature-flag/v1` |
+| ms-audit | `http://localhost:8084/audit/v1` |
 | Consul | `http://localhost:8500` |
 | Mailpit (e-mails enviados) | `http://localhost:18025` |
+| Postgres, Redis, Kafka | `5432`, `6379`, `9092` |
 
-Usa as portas 8500 e 9000, as mesmas do `docker-compose.consul.yml`: pare um antes de subir o outro.
+Pare o container do serviço que for rodar pela IDE. Os tokens e o Kafka usam os nomes da rede interna,
+então adicione `127.0.0.1 ms-auth kafka` ao `/etc/hosts`. As portas 8500 e 9000 são as mesmas do
+`docker-compose.consul.yml`: pare um antes de subir o outro.
 
 ## Compose legado
 

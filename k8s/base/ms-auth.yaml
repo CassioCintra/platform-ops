@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ms-auth
+spec:
+  selector: {app: ms-auth}
+  ports: [{port: 9000, targetPort: 9000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ms-auth
+  labels: {component: microservice, database: postgres}
+spec:
+  selector: {matchLabels: {app: ms-auth}}
+  template:
+    metadata: {labels: {app: ms-auth}}
+    spec:
+      containers:
+        - name: app
+          image: switchboard-registry:5000/ms-auth:unset
+          ports: [{name: http, containerPort: 9000}]
+          readinessProbe:
+            httpGet: {path: /actuator/health, port: http}
+          env:
+            - {name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://postgres:5432/ms_auth"}
+            - {name: AUTH_ISSUER_URI, value: "http://ms-auth:9000"}
+            - {name: AUTH_SIGNING_KEY, value: /secrets/signing-key/key.pem}
+            - {name: WORKSPACE_MANAGEMENT_URL, value: "http://ms-workspace-management:8082/users/v1"}
+            - name: ORDER_SERVICE_CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: switchboard, key: ORDER_SERVICE_CLIENT_SECRET}}
+            - name: MS_WORKSPACE_MANAGEMENT_CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: switchboard, key: MS_WORKSPACE_MANAGEMENT_CLIENT_SECRET}}
+            - name: MS_DASHBOARD_CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: switchboard, key: MS_DASHBOARD_CLIENT_SECRET}}
+            - name: MS_FEATURE_FLAGS_MANAGEMENT_CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: switchboard, key: MS_FEATURE_FLAGS_MANAGEMENT_CLIENT_SECRET}}
+            - name: BFF_DASHBOARD_CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: switchboard, key: BFF_DASHBOARD_CLIENT_SECRET}}
+          volumeMounts:
+            - {name: signing-key, mountPath: /secrets/signing-key, readOnly: true}
+      volumes:
+        - name: signing-key
+          secret: {secretName: ms-auth-signing-key, defaultMode: 0440}

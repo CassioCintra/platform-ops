@@ -1,0 +1,97 @@
+import atexit
+import base64
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+
+
+def run(*command):
+    return subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
+
+
+class Compose:
+    FILE = Path(__file__).resolve().parents[2] / "docker-compose.e2e.yml"
+    SECRETS = {
+        "BFF_DASHBOARD_CLIENT_SECRET": "bff-dashboard-secret",
+        "ORDER_SERVICE_CLIENT_SECRET": "order-service-secret",
+    }
+
+    def _compose(self, *args):
+        return run("docker", "compose", "-f", self.FILE, *args)
+
+    def address(self, service, port):
+        if service == "api-gateway":
+            return f"http://localhost:{port}"
+        container = self._compose("ps", "-q", service)
+        ip = run("docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", container)
+        return f"http://{ip}:{port}"
+
+    def secret(self, name):
+        return self.SECRETS[name]
+
+    def stop(self, service):
+        self._compose("pause", service)
+
+    def resume(self, service):
+        self._compose("unpause", service)
+
+    def sql(self, database, query):
+        return self._compose("exec", "-T", "postgres", "psql", "-U", "postgres", "-d", database, "-tAc", query)
+
+    def published_services(self):
+        services = map(json.loads, self._compose("ps", "--format", "json").splitlines())
+        return sorted(service["Service"] for service in services
+                      if any(port["PublishedPort"] for port in service["Publishers"] or []))
+
+
+class Cluster:
+    SERVICE_PORTS = {"api-gateway": 8091}
+
+    def __init__(self, namespace):
+        self.kubectl = ["kubectl", "--context", "k3d-switchboard", "-n", namespace]
+        self.forwards = {}
+        atexit.register(self._close_forwards)
+
+    def _close_forwards(self):
+        for process, _, _ in self.forwards.values():
+            process.terminate()
+
+    def _forward(self, service, port, local_port=""):
+        process = subprocess.Popen([*self.kubectl, "port-forward", f"svc/{service}", f"{local_port}:{port}"],
+                                   stdout=subprocess.PIPE, text=True)
+        local_port = re.search(r"127\.0\.0\.1:(\d+)", process.stdout.readline()).group(1)
+        self.forwards[service] = (process, port, local_port)
+        return local_port
+
+    def address(self, service, port):
+        return f"http://localhost:{self._forward(service, self.SERVICE_PORTS.get(service, port))}"
+
+    def secret(self, name):
+        return base64.b64decode(run(*self.kubectl, "get", "secret", "switchboard", "-o", f"jsonpath={{.data.{name}}}")).decode()
+
+    def stop(self, service):
+        run(*self.kubectl, "scale", f"deployment/{service}", "--replicas=0")
+        run(*self.kubectl, "wait", "--for=delete", "pod", "-l", f"app={service}", "--timeout=60s")
+
+    def resume(self, service):
+        run(*self.kubectl, "scale", f"deployment/{service}", "--replicas=1")
+        run(*self.kubectl, "rollout", "status", f"deployment/{service}", "--timeout=180s")
+        if service in self.forwards:
+            process, port, local_port = self.forwards[service]
+            process.terminate()
+            process.wait()
+            self._forward(service, port, local_port)
+
+    def sql(self, database, query):
+        return run(*self.kubectl, "exec", "postgres-0", "--", "psql", "-U", "postgres", "-d", database, "-tAc", query)
+
+    def published_services(self):
+        services = json.loads(run(*self.kubectl, "get", "services", "-o", "json"))["items"]
+        return sorted(service["metadata"]["name"] for service in services if service["spec"]["type"] != "ClusterIP")
+
+
+def current():
+    namespace = os.environ.get("E2E_NAMESPACE")
+    return Cluster(namespace) if namespace else Compose()

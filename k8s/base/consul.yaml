@@ -1,0 +1,70 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: consul
+spec:
+  selector: {app: consul}
+  ports: [{port: 8500, targetPort: 8500}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: consul
+spec:
+  serviceName: consul
+  selector: {matchLabels: {app: consul}}
+  template:
+    metadata: {labels: {app: consul}}
+    spec:
+      containers:
+        - name: consul
+          image: hashicorp/consul:2.0.4
+          args:
+            - agent
+            - -server
+            - -ui
+            - -bootstrap-expect=1
+            - -bind=127.0.0.1
+            - -client=0.0.0.0
+            - '-hcl=acl { enabled = true, default_policy = "deny", tokens { initial_management = "$(CONSUL_MANAGEMENT_TOKEN)" } }'
+          env:
+            - name: CONSUL_MANAGEMENT_TOKEN
+              valueFrom: {secretKeyRef: {name: switchboard, key: CONSUL_MANAGEMENT_TOKEN}}
+          ports: [{containerPort: 8500}]
+          readinessProbe:
+            exec: {command: [sh, -c, "wget -qO- http://localhost:8500/v1/status/leader | grep -q :"]}
+            periodSeconds: 3
+            timeoutSeconds: 3
+          volumeMounts:
+            - {name: data, mountPath: /consul/data}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 1Gi}}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: consul-setup
+spec:
+  template:
+    metadata: {labels: {app: consul-setup}}
+    spec:
+      restartPolicy: OnFailure
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      containers:
+        - name: consul-setup
+          image: hashicorp/consul:2.0.4
+          command: [sh, -c, "until wget -qO /dev/null http://ms-auth:9000/oauth2/jwks && sh /setup/setup.sh; do sleep 3; done"]
+          env:
+            - {name: CONSUL_HTTP_ADDR, value: "http://consul:8500"}
+            - {name: MS_AUTH_ISSUER, value: "http://ms-auth:9000"}
+            - name: CONSUL_HTTP_TOKEN
+              valueFrom: {secretKeyRef: {name: switchboard, key: CONSUL_MANAGEMENT_TOKEN}}
+          volumeMounts:
+            - {name: setup, mountPath: /setup}
+      volumes:
+        - name: setup
+          configMap: {name: consul-setup}

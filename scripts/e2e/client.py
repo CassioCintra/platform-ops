@@ -4,34 +4,20 @@ import http.cookiejar
 import json
 import re
 import secrets
-import subprocess
 import time
 import urllib.error
 import urllib.request
 from contextlib import contextmanager
-from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 
-COMPOSE_FILE = Path(__file__).resolve().parents[2] / "docker-compose.e2e.yml"
-GATEWAY = "http://localhost:8090"
+import environments
 
-
-def compose(*args):
-    return subprocess.run(["docker", "compose", "-f", COMPOSE_FILE, *args],
-                          check=True, capture_output=True, text=True).stdout.strip()
-
-
-def inside_network(service, port):
-    address = subprocess.run(
-        ["docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", compose("ps", "-q", service)],
-        check=True, capture_output=True, text=True).stdout.strip()
-    return f"http://{address}:{port}"
-
-
-MS_AUTH = inside_network("ms-auth", 9000)
-WORKSPACE_SERVICE = inside_network("ms-workspace-management", 8082) + "/users/v1"
-CONSUL = inside_network("consul", 8500) + "/v1"
-MAILPIT = inside_network("mailpit", 8025) + "/api/v1"
+environment = environments.current()
+GATEWAY = environment.address("api-gateway", 8090)
+MS_AUTH = environment.address("ms-auth", 9000)
+WORKSPACE_SERVICE = environment.address("ms-workspace-management", 8082) + "/users/v1"
+CONSUL = environment.address("consul", 8500) + "/v1"
+MAILPIT = environment.address("mailpit", 8025) + "/api/v1"
 CALLBACK = "http://app.switchboard.io/callback"
 HOME = "http://app.switchboard.io/"
 PASSWORD = "password-123"
@@ -76,7 +62,7 @@ def auth_call(path, params, headers, server=GATEWAY):
     return response.status, json.loads(text) if text else None
 
 
-BFF = basic("bff-dashboard", "bff-dashboard-secret")
+BFF = basic("bff-dashboard", environment.secret("BFF_DASHBOARD_CLIENT_SECRET"))
 
 
 class UserSession:
@@ -179,21 +165,11 @@ def consul_login(token):
 
 @contextmanager
 def paused(service):
-    compose("pause", service)
+    environment.stop(service)
     try:
         yield
     finally:
-        compose("unpause", service)
-
-
-def sql(database, query):
-    return compose("exec", "-T", "postgres", "psql", "-U", "postgres", "-d", database, "-tAc", query)
-
-
-def published_services():
-    services = map(json.loads, compose("ps", "--format", "json").splitlines())
-    return sorted(service["Service"] for service in services
-                  if any(port["PublishedPort"] for port in service["Publishers"] or []))
+        environment.resume(service)
 
 
 def wait_for(condition, timeout=30):

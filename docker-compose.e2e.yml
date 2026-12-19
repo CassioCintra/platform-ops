@@ -39,6 +39,7 @@ services:
       JAVA_TOOL_OPTIONS: -Xmx256m
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ms_auth
       AUTH_ISSUER_URI: http://ms-auth:9000
+      WORKSPACE_MANAGEMENT_URL: http://ms-workspace-management:8082/users/v1
     ports: ["127.0.0.1:9000:9000"]
     depends_on: {postgres: {condition: service_healthy}}
     healthcheck: {<<: *hc, test: ["CMD", "wget", "-qO-", "http://localhost:9000/actuator/health"]}

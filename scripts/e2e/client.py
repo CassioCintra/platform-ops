@@ -18,6 +18,7 @@ WORKSPACE_SERVICE = "http://localhost:8082/users/v1"
 CONSUL = "http://localhost:8500/v1"
 MAILPIT = "http://localhost:18025/api/v1"
 CALLBACK = "http://app.switchboard.io/callback"
+HOME = "http://app.switchboard.io/"
 PASSWORD = "password-123"
 
 
@@ -46,54 +47,107 @@ def call(method, url, token=None, body=None, headers=None):
         return response.status, text
 
 
-def request_token(params, headers=None):
-    request = urllib.request.Request(f"{AUTH}/oauth2/token", urlencode(params).encode(), headers or {})
-    return json.load(urllib.request.urlopen(request, timeout=30))["access_token"]
+def basic(client_id, secret):
+    return {"Authorization": "Basic " + base64.b64encode(f"{client_id}:{secret}".encode()).decode()}
 
 
-def user_token(username):
-    cookies = urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
-    browser = urllib.request.build_opener(NoRedirect, cookies)
+def auth_call(path, params, headers):
+    request = urllib.request.Request(f"{AUTH}{path}", urlencode(params).encode(), headers)
+    try:
+        response = urllib.request.urlopen(request, timeout=30)
+    except urllib.error.HTTPError as error:
+        response = error
+    text = response.read().decode()
+    return response.status, json.loads(text) if text else None
 
-    def visit(url, form=None):
+
+BFF = basic("bff-dashboard", "bff-dashboard-secret")
+
+
+class UserSession:
+    def __init__(self, username):
+        cookies = urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
+        self.browser = urllib.request.build_opener(NoRedirect, cookies)
+        verifier = secrets.token_urlsafe(48)
+        code = self._authorization_code(username, verifier)
+        tokens = auth_call("/oauth2/token", {
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": CALLBACK,
+            "code_verifier": verifier,
+        }, BFF)[1]
+        self.identity = tokens["access_token"]
+        self.refresh_token = tokens["refresh_token"]
+        self.id_token = tokens["id_token"]
+
+    def enter(self, workspace):
+        return auth_call("/oauth2/token", {
+            "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+            "subject_token": self.identity,
+            "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+            "audience": workspace,
+        }, BFF)
+
+    def workspace_token(self, workspace):
+        return self.enter(workspace)[1]["access_token"]
+
+    def refresh(self):
+        status, tokens = auth_call("/oauth2/token", {
+            "grant_type": "refresh_token", "refresh_token": self.refresh_token}, BFF)
+        if status == 200:
+            self.identity = tokens["access_token"]
+            self.refresh_token = tokens["refresh_token"]
+            self.id_token = tokens["id_token"]
+        return status, tokens
+
+    def logout(self):
+        auth_call("/oauth2/revoke", {"token": self.refresh_token}, BFF)
+        return self._visit(f"{AUTH}/connect/logout?" + urlencode({
+            "id_token_hint": self.id_token,
+            "client_id": "bff-dashboard",
+            "post_logout_redirect_uri": HOME,
+        }))[0]
+
+    def is_logged_in(self):
+        return self._authorize("any-verifier-with-at-least-forty-three-characters").startswith(CALLBACK)
+
+    def _visit(self, url, form=None):
         data = urlencode(form).encode() if form else None
         try:
-            response = browser.open(urllib.request.Request(url, data, {"Accept": "text/html"}), timeout=30)
+            response = self.browser.open(urllib.request.Request(url, data, {"Accept": "text/html"}), timeout=30)
         except urllib.error.HTTPError as error:
             response = error
         return response.headers.get("Location"), response.read().decode()
 
-    verifier = secrets.token_urlsafe(48)
-    digest = hashlib.sha256(verifier.encode()).digest()
-    visit(f"{AUTH}/oauth2/authorize?" + urlencode({
-        "response_type": "code",
-        "client_id": "dashboard-frontend",
-        "redirect_uri": CALLBACK,
-        "scope": "openid profile email",
-        "code_challenge": base64.urlsafe_b64encode(digest).rstrip(b"=").decode(),
-        "code_challenge_method": "S256",
-    }))
-    _, login_page = visit(f"{AUTH}/login")
-    csrf = re.search(r'name="_csrf"[^>]*value="([^"]+)"', login_page).group(1)
-    location, _ = visit(f"{AUTH}/login", {"username": username, "password": PASSWORD, "_csrf": csrf})
-    while location and not location.startswith(CALLBACK):
-        location, _ = visit(urljoin(AUTH, location))
+    def _authorize(self, verifier):
+        digest = hashlib.sha256(verifier.encode()).digest()
+        return self._visit(f"{AUTH}/oauth2/authorize?" + urlencode({
+            "response_type": "code",
+            "client_id": "bff-dashboard",
+            "redirect_uri": CALLBACK,
+            "scope": "openid profile email",
+            "code_challenge": base64.urlsafe_b64encode(digest).rstrip(b"=").decode(),
+            "code_challenge_method": "S256",
+        }))[0]
 
-    return request_token({
-        "grant_type": "authorization_code",
-        "code": parse_qs(urlparse(location).query)["code"][0],
-        "redirect_uri": CALLBACK,
-        "client_id": "dashboard-frontend",
-        "code_verifier": verifier,
-    })
+    def _authorization_code(self, username, verifier):
+        self._authorize(verifier)
+        _, login_page = self._visit(f"{AUTH}/login")
+        csrf = re.search(r'name="_csrf"[^>]*value="([^"]+)"', login_page).group(1)
+        location, _ = self._visit(f"{AUTH}/login", {"username": username, "password": PASSWORD, "_csrf": csrf})
+        while location and not location.startswith(CALLBACK):
+            location, _ = self._visit(urljoin(AUTH, location))
+        return parse_qs(urlparse(location).query)["code"][0]
+
+
+def claims(token):
+    payload = token.split(".")[1]
+    return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
 
 
 def application_token(client_id, secret, scope):
-    credentials = base64.b64encode(f"{client_id}:{secret}".encode()).decode()
-    return request_token(
-        {"grant_type": "client_credentials", "scope": scope},
-        {"Authorization": f"Basic {credentials}"},
-    )
+    return auth_call("/oauth2/token", {"grant_type": "client_credentials", "scope": scope},
+                     basic(client_id, secret))[1]["access_token"]
 
 
 def sql(database, query):

@@ -3,8 +3,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from client import (CONSUL, GATEWAY, HOME, MAILPIT, MS_AUTH, PASSWORD, WORKSPACE_SERVICE,
-                    UserSession, application_token, call, claims, consul_login,
-                    paused, published_services, request_application_token, sql, wait_for)
+                    UserSession, application_token, call, claims, consul_login, environment,
+                    paused, request_application_token, wait_for)
 
 ACME = "7a1c0e2e-4d5b-4c8e-9f10-2b3c4d5e6f70"
 ACME_URL = f"{GATEWAY}/workspaces/{ACME}"
@@ -34,7 +34,7 @@ def create_users():
 
 
 def create_acme_with_ana_as_admin():
-    sql(WORKSPACE_DB, f"""
+    environment.sql(WORKSPACE_DB, f"""
         INSERT INTO workspaces (id, name, slug, owner_id) VALUES ('{ACME}', 'Acme', 'acme', 'ana');
         INSERT INTO workspace_members (workspace_id, user_id, email, role)
         VALUES ('{ACME}', 'ana', 'ana@example.com', 'ADMIN');
@@ -87,7 +87,7 @@ def test_expired_invite_is_renewed(ana, bob, carol):
     token = invite_token_sent_to("bob@example.com")
     check_status("convite válido repetido dá 409", 409, call("POST", INVITES_URL, ana, bob_as_editor))
 
-    sql(WORKSPACE_DB, f"""
+    environment.sql(WORKSPACE_DB, f"""
         UPDATE invites SET expires_at = NOW() AT TIME ZONE 'utc' - INTERVAL '1 day' WHERE id = '{invite["id"]}'
     """)
     listed = call("GET", INVITES_URL, ana)[1]
@@ -143,7 +143,7 @@ def test_admins_demoting_each_other(ana, bob, attempts=40):
     outcomes = []
     with ThreadPoolExecutor(2) as pool:
         for _ in range(attempts):
-            sql(WORKSPACE_DB, f"UPDATE workspace_members SET role = 'ADMIN' WHERE workspace_id = '{ACME}'")
+            environment.sql(WORKSPACE_DB, f"UPDATE workspace_members SET role = 'ADMIN' WHERE workspace_id = '{ACME}'")
             demotions = [
                 pool.submit(change_role, ana, "bob", "VIEWER", direct_url),
                 pool.submit(change_role, bob, "ana", "VIEWER", direct_url),
@@ -151,7 +151,7 @@ def test_admins_demoting_each_other(ana, bob, attempts=40):
             outcomes.append(sorted(demotion.result()[0] for demotion in demotions))
     check(f"{attempts} rebaixamentos simultâneos sempre deixam um ADMIN",
           all(outcome in ([204, 403], [204, 409]) for outcome in outcomes), outcomes)
-    sql(WORKSPACE_DB, f"UPDATE workspace_members SET role = 'ADMIN' WHERE workspace_id = '{ACME}'")
+    environment.sql(WORKSPACE_DB, f"UPDATE workspace_members SET role = 'ADMIN' WHERE workspace_id = '{ACME}'")
 
 
 def test_workspace_tokens(ana_session, bob_session, other_workspace):
@@ -260,7 +260,7 @@ def test_logout(session):
 def test_flags(ana_session, bob_session, other_workspace):
     ana = ana_session.workspace_token(ACME)
     viewer = bob_session.workspace_token(ACME)
-    application = application_token("order-service", "order-service-secret", "flags:read")
+    application = application_token("order-service", environment.secret("ORDER_SERVICE_CLIENT_SECRET"), "flags:read")
     flags_url = f"{GATEWAY}/flags/flags"
 
     def consul_token():
@@ -295,11 +295,14 @@ def test_audit(ana):
         return len(call("GET", f"{GATEWAY}/audit/events?source={source}&size=50", ana)[1]["content"])
 
     check("auditoria registra os convites", wait_for(lambda: recorded_events("USER_INVITED") >= 3))
+    check("auditoria registra quem revogou o convite", wait_for(lambda: any(
+        event["action"] == "REVOKED" and event["resourceId"] == "carol@example.com" and event["actorId"] == "ana"
+        for event in call("GET", f"{GATEWAY}/audit/events?source=USER_INVITED&action=REVOKED", ana)[1]["content"])))
     check("auditoria registra as flags", wait_for(lambda: recorded_events("FLAG_EVENT") >= 2))
 
 
 def test_network(ana_session):
-    check("só o gateway tem porta aberta", published_services() == ["api-gateway"], published_services())
+    check("só o gateway tem porta aberta", environment.published_services() == ["api-gateway"], environment.published_services())
     ana = ana_session.identity
     closed = ["/auth/admin/clients", "/auth/users", "/internal/applications", "/oauth2/introspect", "/dashboard/test"]
     statuses = {path: call("GET", f"{GATEWAY}{path}", ana)[0] for path in closed}
@@ -335,7 +338,7 @@ def main():
     test_removed_member(ana_session, bob_session)
     test_audit(ana_session.identity)
     test_network(ana_session)
-    test_logout(ana_session)
+    test_logout(UserSession("ana"))
     test_login_rate_limit()
 
     print(f"\n{results.count(True)} ok, {results.count(False)} falhas")

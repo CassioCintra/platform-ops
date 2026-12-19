@@ -1,0 +1,21 @@
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: switchboard
+servers: 1
+image: rancher/k3s:v1.35.5-k3s1
+kubeAPI:
+  hostIP: 127.0.0.1
+ports:
+  - port: 127.0.0.1:8090:8090
+    nodeFilters: [loadbalancer]
+registries:
+  create:
+    name: switchboard-registry
+    host: 127.0.0.1
+    hostPort: "5000"
+options:
+  k3s:
+    extraArgs:
+      - arg: --disable=traefik
+        nodeFilters: ["server:*"]

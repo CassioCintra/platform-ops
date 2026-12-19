@@ -23,3 +23,5 @@ Thumbs.db
 
 # AI
 .ai
+# Postman
+postman/*.postman_environment.json

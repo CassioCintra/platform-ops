@@ -25,12 +25,14 @@ platform-ops/
 ├── docker-compose.e2e.yml        # Todos os serviços, só com o gateway acessível
 ├── docker-compose.dev.yml        # Complemento que abre as portas para a sua máquina
 ├── docker/
-│   └── consul/setup.sh            # Configura o ACL do Consul (idempotente)
+│   ├── consul/setup.sh            # Configura o ACL do Consul (idempotente)
+│   └── postgres/databases.sql     # Cria o banco de cada serviço
+├── k8s/                           # Manifestos do cluster local
+├── postman/                       # Collection das APIs, pelo gateway
 ├── scripts/
+│   ├── cluster/                   # Cria, publica, testa e apaga o cluster
 │   ├── e2e/run.sh                 # Sobe tudo, testa o fluxo completo e desmonta
 │   └── consul/verify-jwt-login.sh # Verifica o login JWT e o isolamento por workspace
-├── docker-compose.yml             # Legado (Order Platform com Keycloak), ver abaixo
-├── docker/postgres, docker/keycloak, .env.example   # Usados só pelo compose legado
 └── README.md
 ```
 
@@ -107,13 +109,44 @@ Pare o container do serviço que for rodar pela IDE. Os tokens e o Kafka usam os
 então adicione `127.0.0.1 ms-auth kafka` ao `/etc/hosts`. As portas 8500 e 9000 são as mesmas do
 `docker-compose.consul.yml`: pare um antes de subir o outro.
 
-## Compose legado
+## Cluster Kubernetes
 
-`docker-compose.yml`, `docker/postgres`, `docker/keycloak` e `.env.example` vêm da antiga Order
-Platform (Keycloak, `order-service`, `dashboard-service`) e não são usados pelo Switchboard. O
-Keycloak foi substituído pelo `ms-auth`. Serão substituídos pelo compose do ambiente completo.
+Um cluster local (k3d) com um pod por serviço, mais Postgres, Kafka, Redis, Consul e Mailpit.
+Requer `k3d`, `kubectl` e `openssl`.
+
+| Comando | O que faz |
+|---|---|
+| `./scripts/cluster/create.sh` | Cria o cluster, gera as senhas e publica todos os serviços |
+| `./scripts/cluster/deploy.sh ms-auth` | Constrói e publica um serviço; sem argumentos, publica todos |
+| `./scripts/cluster/apply.sh` | Reaplica os manifestos com as imagens que já estão rodando |
+| `./scripts/cluster/e2e.sh` | Teste ponta a ponta em uma cópia temporária (`KEEP=1` a mantém) |
+| `k3d cluster stop switchboard` / `start` | Desliga e liga, mantendo os dados |
+| `./scripts/cluster/delete.sh` | Apaga o cluster e os dados, com confirmação |
+
+- **Acesso:** só o gateway, em `http://localhost:8090`. É a mesma porta do `docker-compose.e2e.yml`: desligue um antes de subir o outro.
+- **Logs:** abra o Freelens e escolha o cluster `k3d-switchboard`, namespace `switchboard`. No terminal: `kubectl -n switchboard logs -f deployment/ms-auth`.
+- **E-mails e Consul:** `kubectl -n switchboard port-forward svc/mailpit 8025` ou `svc/consul 8500`.
+- **Senhas e chave de assinatura:** geradas na criação e guardadas nos Secrets `switchboard` e `ms-auth-signing-key`. Não ficam em arquivo nem no git.
+- **Versões:** a imagem leva o commit do serviço, com `-dirty` quando há mudanças sem commit.
+- **Dados:** Postgres, Kafka e Consul guardam em disco; Redis e Mailpit, só em memória.
+
+Os manifestos ficam em `k8s/base`; `k8s/overlays` muda só o namespace e a porta do teste.
+
+> O gateway vê todas as conexões com o IP do balanceador do cluster, então o limite de tentativas de login é compartilhado.
+
+## Postman
+
+```bash
+./scripts/cluster/postman-environment.sh <usuário> <senha>
+```
+
+Gera `postman/local.postman_environment.json` com o secret do cluster atual (fora do git). No Postman, importe esse
+arquivo e o `postman/switchboard.postman_collection.json`, escolha o ambiente **Switchboard local** e rode a pasta
+**1. Login**. Depois disso, a collection renova os tokens e entra no `workspace_id` do ambiente sozinha.
+
+Todas as chamadas passam pelo gateway e levam um `X-Correlator` que começa com `postman-`.
+Gere o ambiente de novo sempre que recriar o cluster.
 
 ## Planejado
 
-Compose do ambiente completo (Postgres, Kafka, Consul, Redis, todos os serviços, BFF e front do
-dashboard), substituindo o compose legado.
+Jenkins no cluster, e depois o BFF e o front do dashboard.

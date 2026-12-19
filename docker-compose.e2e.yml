@@ -4,7 +4,7 @@ services:
   postgres:
     image: postgres:16-alpine
     environment: {POSTGRES_PASSWORD: postgres}
-    volumes: ["./scripts/e2e/init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
+    volumes: ["./docker/postgres/databases.sql:/docker-entrypoint-initdb.d/databases.sql:ro"]
     healthcheck: {<<: *hc, test: ["CMD-SHELL", "psql -h 127.0.0.1 -U postgres -d ms_audit -c 'select 1'"]}
   redis: {image: "redis:7-alpine"}
   mailpit: {image: "axllent/mailpit:latest"}

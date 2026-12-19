@@ -1,0 +1,1821 @@
+{
+  "info": {
+    "name": "Switchboard",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Todas as chamadas passam pelo api-gateway (`base_url`). Comece pela pasta **1. Login**.\n\nCada chamada leva um `X-Correlator` que começa com `postman-`, para achar nos logs."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{identity_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const path = pm.request.url.getPath();",
+          "const base = pm.environment.get(\"base_url\");",
+          "const correlator = \"postman-\" + pm.info.requestName.normalize(\"NFD\").replace(/[^a-zA-Z0-9]+/g, \"-\").toLowerCase() + \"-\" + Date.now();",
+          "pm.request.headers.upsert({ key: \"X-Correlator\", value: correlator });",
+          "",
+          "const isAuthRoute = [\"/auth\", \"/oauth2\", \"/login\", \"/connect\"].some(prefix => path.startsWith(prefix));",
+          "const isFresh = token => {",
+          "    if (!token) return false;",
+          "    const payload = token.split(\".\")[1].replace(/-/g, \"+\").replace(/_/g, \"/\");",
+          "    return JSON.parse(atob(payload)).exp * 1000 > Date.now() + 20000;",
+          "};",
+          "const workspaceOf = token => JSON.parse(atob(token.split(\".\")[1].replace(/-/g, \"+\").replace(/_/g, \"/\"))).workspace_id;",
+          "",
+          "function requestToken(params, onSuccess) {",
+          "    pm.sendRequest({",
+          "        url: base + \"/oauth2/token\",",
+          "        method: \"POST\",",
+          "        header: {",
+          "            \"Authorization\": \"Basic \" + btoa(\"bff-dashboard:\" + pm.environment.get(\"bff_client_secret\")),",
+          "            \"Content-Type\": \"application/x-www-form-urlencoded\",",
+          "            \"X-Correlator\": correlator",
+          "        },",
+          "        body: { mode: \"urlencoded\", urlencoded: Object.entries(params).map(([key, value]) => ({ key, value })) }",
+          "    }, (error, response) => {",
+          "        if (error || response.code !== 200) {",
+          "            console.warn(\"Token recusado. Rode a pasta de login.\", error || response.text());",
+          "            return;",
+          "        }",
+          "        onSuccess(response.json());",
+          "    });",
+          "}",
+          "",
+          "function enterWorkspace() {",
+          "    const workspace = pm.environment.get(\"workspace_id\");",
+          "    const current = pm.environment.get(\"workspace_token\");",
+          "    if (!workspace || (isFresh(current) && workspaceOf(current) === workspace)) return;",
+          "    pm.environment.unset(\"workspace_token\");",
+          "    requestToken({",
+          "        grant_type: \"urn:ietf:params:oauth:grant-type:token-exchange\",",
+          "        subject_token: pm.environment.get(\"identity_token\"),",
+          "        subject_token_type: \"urn:ietf:params:oauth:token-type:access_token\",",
+          "        audience: workspace",
+          "    }, tokens => pm.environment.set(\"workspace_token\", tokens.access_token));",
+          "}",
+          "",
+          "if (!isAuthRoute && pm.environment.get(\"refresh_token\")) {",
+          "    if (isFresh(pm.environment.get(\"identity_token\"))) {",
+          "        enterWorkspace();",
+          "    } else {",
+          "        requestToken({ grant_type: \"refresh_token\", refresh_token: pm.environment.get(\"refresh_token\") }, tokens => {",
+          "            pm.environment.set(\"identity_token\", tokens.access_token);",
+          "            pm.environment.set(\"refresh_token\", tokens.refresh_token);",
+          "            pm.environment.set(\"id_token\", tokens.id_token);",
+          "            enterWorkspace();",
+          "        });",
+          "    }",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Login",
+      "description": "Rode a pasta inteira (Run folder). Usa `username` e `password` do ambiente. Depois disso, os tokens são renovados sozinhos.",
+      "item": [
+        {
+          "name": "Cadastrar usuário",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 201 ou 409\", () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"email\": \"{{username}}@example.com\",\n  \"password\": \"{{password}}\",\n  \"fullName\": \"{{username}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Cria o usuário do ambiente. Responde 409 se ele já existir."
+          },
+          "response": []
+        },
+        {
+          "name": "Iniciar login",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const verifier = pm.variables.replaceIn(\"{{$guid}}{{$guid}}\");",
+                  "const challenge = CryptoJS.SHA256(verifier).toString(CryptoJS.enc.Base64).replace(/\\+/g, \"-\").replace(/\\//g, \"_\").replace(/=+$/, \"\");",
+                  "[\"identity_token\", \"refresh_token\", \"id_token\", \"workspace_token\"].forEach(name => pm.environment.unset(name));",
+                  "pm.environment.set(\"code_verifier\", verifier);",
+                  "pm.environment.set(\"code_challenge\", challenge);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 302\", () => pm.expect(pm.response.code).to.be.oneOf([302]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/html"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/oauth2/authorize?response_type=code&client_id=bff-dashboard&redirect_uri=http://app.switchboard.io/callback&scope=openid%20profile%20email&code_challenge={{code_challenge}}&code_challenge_method=S256",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "oauth2",
+                "authorize"
+              ],
+              "query": [
+                {
+                  "key": "response_type",
+                  "value": "code"
+                },
+                {
+                  "key": "client_id",
+                  "value": "bff-dashboard"
+                },
+                {
+                  "key": "redirect_uri",
+                  "value": "http://app.switchboard.io/callback"
+                },
+                {
+                  "key": "scope",
+                  "value": "openid%20profile%20email"
+                },
+                {
+                  "key": "code_challenge",
+                  "value": "{{code_challenge}}"
+                },
+                {
+                  "key": "code_challenge_method",
+                  "value": "S256"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "Abrir tela de login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.environment.set(\"csrf\", pm.response.text().match(/name=\"_csrf\"[^>]*value=\"([^\"]+)\"/)[1]);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/html"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Enviar usuário e senha",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 302\", () => pm.expect(pm.response.code).to.be.oneOf([302]));",
+                  "pm.test(\"usuário e senha aceitos\", () => pm.expect(pm.response.headers.get(\"Location\")).to.not.include(\"error\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/html"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{username}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "text"
+                },
+                {
+                  "key": "_csrf",
+                  "value": "{{csrf}}",
+                  "type": "text"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "Receber código",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 302\", () => pm.expect(pm.response.code).to.be.oneOf([302]));",
+                  "const location = pm.response.headers.get(\"Location\");",
+                  "pm.test(\"recebe o código\", () => pm.expect(location).to.include(\"code=\"));",
+                  "pm.environment.set(\"code\", (location.match(/[?&]code=([^&]+)/) || [])[1]);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/html"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/oauth2/authorize?response_type=code&client_id=bff-dashboard&redirect_uri=http://app.switchboard.io/callback&scope=openid%20profile%20email&code_challenge={{code_challenge}}&code_challenge_method=S256",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "oauth2",
+                "authorize"
+              ],
+              "query": [
+                {
+                  "key": "response_type",
+                  "value": "code"
+                },
+                {
+                  "key": "client_id",
+                  "value": "bff-dashboard"
+                },
+                {
+                  "key": "redirect_uri",
+                  "value": "http://app.switchboard.io/callback"
+                },
+                {
+                  "key": "scope",
+                  "value": "openid%20profile%20email"
+                },
+                {
+                  "key": "code_challenge",
+                  "value": "{{code_challenge}}"
+                },
+                {
+                  "key": "code_challenge_method",
+                  "value": "S256"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "Trocar código por tokens",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "const tokens = pm.response.json();",
+                  "pm.environment.set(\"identity_token\", tokens.access_token);",
+                  "pm.environment.set(\"refresh_token\", tokens.refresh_token);",
+                  "pm.environment.set(\"id_token\", tokens.id_token);",
+                  "[\"code\", \"code_verifier\", \"code_challenge\", \"csrf\"].forEach(name => pm.environment.unset(name));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/oauth2/token",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "oauth2",
+                "token"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "authorization_code",
+                  "type": "text"
+                },
+                {
+                  "key": "code",
+                  "value": "{{code}}",
+                  "type": "text"
+                },
+                {
+                  "key": "redirect_uri",
+                  "value": "http://app.switchboard.io/callback",
+                  "type": "text"
+                },
+                {
+                  "key": "code_verifier",
+                  "value": "{{code_verifier}}",
+                  "type": "text"
+                }
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "bff-dashboard",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{bff_client_secret}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2. Workspaces",
+      "description": "O `workspace_id` do ambiente define o workspace usado nas outras pastas.",
+      "item": [
+        {
+          "name": "Criar workspace",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 201\", () => pm.expect(pm.response.code).to.be.oneOf([201]));",
+                  "if (pm.response.code < 300) pm.environment.set(\"workspace_id\", pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/workspaces",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "workspaces"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman {{$timestamp}}\",\n  \"slug\": \"postman-{{$timestamp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Passa a ser o workspace em uso. Ainda não há como excluir um workspace."
+          },
+          "response": []
+        },
+        {
+          "name": "Meus workspaces",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "const workspaces = pm.response.json();",
+                  "if (!pm.environment.get(\"workspace_id\") && workspaces.length) pm.environment.set(\"workspace_id\", workspaces[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/me/workspaces",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "me",
+                "workspaces"
+              ]
+            },
+            "description": "Se nenhum workspace estiver em uso, escolhe o último acessado."
+          },
+          "response": []
+        },
+        {
+          "name": "Meu papel",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/workspaces/{{workspace_id}}/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "workspaces",
+                "{{workspace_id}}",
+                "me"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Registrar acesso",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 204\", () => pm.expect(pm.response.code).to.be.oneOf([204]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/workspaces/{{workspace_id}}/access",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "workspaces",
+                "{{workspace_id}}",
+                "access"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3. Membros e convites",
+      "description": "Alterações exigem o papel ADMIN.",
+      "item": [
+        {
+          "name": "Listar membros",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/workspaces/{{workspace_id}}/members",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "workspaces",
+                "{{workspace_id}}",
+                "members"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Convidar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 201 ou 409\", () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));",
+                  "if (pm.response.code < 300) pm.environment.set(\"invite_id\", pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/workspaces/{{workspace_id}}/invites",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "workspaces",
+                "{{workspace_id}}",
+                "invites"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{member_username}}@example.com\",\n  \"role\": \"EDITOR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "O e-mail chega ao Mailpit. 409 se já houver um convite válido."
+          },
+          "response": []
+        },
+        {
+          "name": "Listar convites",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/workspaces/{{workspace_id}}/invites",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "workspaces",
+                "{{workspace_id}}",
+                "invites"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Reenviar convite",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 200 ou 404\", () => pm.expect(pm.response.code).to.be.oneOf([200, 404]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/workspaces/{{workspace_id}}/invites/{{invite_id}}/resend",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "workspaces",
+                "{{workspace_id}}",
+                "invites",
+                "{{invite_id}}",
+                "resend"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Ver convite (sem login)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 200 ou 404\", () => pm.expect(pm.response.code).to.be.oneOf([200, 404]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/invites/{{invite_token}}/info",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "invites",
+                "{{invite_token}}",
+                "info"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Copie o token do link recebido no Mailpit para `invite_token`."
+          },
+          "response": []
+        },
+        {
+          "name": "Aceitar convite",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 204 ou 403 ou 404 ou 410\", () => pm.expect(pm.response.code).to.be.oneOf([204, 403, 404, 410]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/invites/accept",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "invites",
+                "accept"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{invite_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Faça login com o usuário convidado antes."
+          },
+          "response": []
+        },
+        {
+          "name": "Mudar papel",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 204 ou 404 ou 409\", () => pm.expect(pm.response.code).to.be.oneOf([204, 404, 409]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/workspaces/{{workspace_id}}/members/{{member_username}}/role",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "workspaces",
+                "{{workspace_id}}",
+                "members",
+                "{{member_username}}",
+                "role"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"VIEWER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "ADMIN, EDITOR ou VIEWER. 409 ao rebaixar o último ADMIN."
+          },
+          "response": []
+        },
+        {
+          "name": "Revogar convite",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 204 ou 404 ou 409\", () => pm.expect(pm.response.code).to.be.oneOf([204, 404, 409]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/workspaces/{{workspace_id}}/invites/{{invite_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "workspaces",
+                "{{workspace_id}}",
+                "invites",
+                "{{invite_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Remover membro",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 204 ou 404 ou 409\", () => pm.expect(pm.response.code).to.be.oneOf([204, 404, 409]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/workspaces/{{workspace_id}}/members/{{member_username}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "workspaces",
+                "{{workspace_id}}",
+                "members",
+                "{{member_username}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "4. Flags",
+      "description": "Usa o token do workspace. Alterações exigem EDITOR ou ADMIN.",
+      "item": [
+        {
+          "name": "Criar flag",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 201\", () => pm.expect(pm.response.code).to.be.oneOf([201]));",
+                  "if (pm.response.code < 300) pm.environment.set(\"flag_name\", pm.response.json().flagName);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/flags/flags",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "flags",
+                "flags"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flagName\": \"postman-{{$timestamp}}\",\n  \"serviceName\": \"checkout\",\n  \"type\": \"BOOLEAN\",\n  \"environments\": {\n    \"dev\": false,\n    \"staging\": false,\n    \"prod\": false\n  },\n  \"tags\": [\n    \"postman\"\n  ],\n  \"owner\": \"{{username}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Toda flag nasce desligada, mesmo que o corpo diga o contrário."
+          },
+          "response": []
+        },
+        {
+          "name": "Listar flags",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/flags/flags",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "flags",
+                "flags"
+              ],
+              "query": [
+                {
+                  "key": "service",
+                  "value": "checkout",
+                  "disabled": true
+                },
+                {
+                  "key": "env",
+                  "value": "dev",
+                  "disabled": true
+                },
+                {
+                  "key": "type",
+                  "value": "BOOLEAN",
+                  "disabled": true
+                },
+                {
+                  "key": "q",
+                  "value": "postman",
+                  "disabled": true
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Ligar em dev",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/flags/flags/{{flag_name}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "flags",
+                "flags",
+                "{{flag_name}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enabled\": true,\n  \"environments\": {\n    \"dev\": true,\n    \"staging\": false,\n    \"prod\": false\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "`enabled` é a chave geral: sem ela, o ambiente não conta. `environments` substitui a lista inteira, então envie todos."
+          },
+          "response": []
+        },
+        {
+          "name": "Avaliar em dev",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/flags/flags/{{flag_name}}/evaluate?env=dev",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "flags",
+                "flags",
+                "{{flag_name}}",
+                "evaluate"
+              ],
+              "query": [
+                {
+                  "key": "env",
+                  "value": "dev"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Avaliar várias",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/flags/flags/evaluate-batch",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "flags",
+                "flags",
+                "evaluate-batch"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"keys\": [\n    \"{{flag_name}}\"\n  ],\n  \"env\": \"prod\",\n  \"userId\": \"{{username}}\",\n  \"attributes\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Listar serviços",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/flags/services",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "flags",
+                "services"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Excluir flag",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 204\", () => pm.expect(pm.response.code).to.be.oneOf([204]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/flags/flags/{{flag_name}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "flags",
+                "flags",
+                "{{flag_name}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{workspace_token}}",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "name": "5. Aplicações",
+      "description": "Credenciais que as aplicações usam para ler as flags. Exige ADMIN.",
+      "item": [
+        {
+          "name": "Criar aplicação",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 201\", () => pm.expect(pm.response.code).to.be.oneOf([201]));",
+                  "const application = pm.response.json();",
+                  "pm.environment.set(\"application_id\", application.id);",
+                  "pm.environment.set(\"application_client_id\", application.clientId);",
+                  "pm.environment.set(\"application_client_secret\", application.clientSecret);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/workspaces/{{workspace_id}}/applications",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "workspaces",
+                "{{workspace_id}}",
+                "applications"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman {{$timestamp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "O secret só aparece nesta resposta."
+          },
+          "response": []
+        },
+        {
+          "name": "Listar aplicações",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/workspaces/{{workspace_id}}/applications",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "workspaces",
+                "{{workspace_id}}",
+                "applications"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Token da aplicação",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code < 300) pm.environment.set(\"application_token\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/oauth2/token",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "oauth2",
+                "token"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials",
+                  "type": "text"
+                },
+                {
+                  "key": "scope",
+                  "value": "flags:read",
+                  "type": "text"
+                }
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{application_client_id}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{application_client_secret}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Flags vistas pela aplicação",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/flags/flags",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "flags",
+                "flags"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{application_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Aplicação não cria flag",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 403\", () => pm.expect(pm.response.code).to.be.oneOf([403]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/flags/flags",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "flags",
+                "flags"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flagName\": \"recusada\",\n  \"serviceName\": \"checkout\",\n  \"type\": \"BOOLEAN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{application_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Gerar secret novo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "if (pm.response.code < 300) pm.environment.set(\"application_client_secret\", pm.response.json().clientSecret);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/workspaces/{{workspace_id}}/applications/{{application_id}}/secret",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "workspaces",
+                "{{workspace_id}}",
+                "applications",
+                "{{application_id}}",
+                "secret"
+              ]
+            },
+            "description": "O secret anterior deixa de valer na hora."
+          },
+          "response": []
+        },
+        {
+          "name": "Revogar aplicação",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 204\", () => pm.expect(pm.response.code).to.be.oneOf([204]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/workspaces/{{workspace_id}}/applications/{{application_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "workspaces",
+                "{{workspace_id}}",
+                "applications",
+                "{{application_id}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{workspace_token}}",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "name": "6. Auditoria",
+      "description": "Os eventos chegam pelo Kafka, com cerca de um segundo de atraso.",
+      "item": [
+        {
+          "name": "Listar eventos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "const events = pm.response.json().content;",
+                  "if (events.length) pm.environment.set(\"event_id\", events[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/audit/events?size=20&sort=occurredAt,desc",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "audit",
+                "events"
+              ],
+              "query": [
+                {
+                  "key": "size",
+                  "value": "20"
+                },
+                {
+                  "key": "sort",
+                  "value": "occurredAt,desc"
+                },
+                {
+                  "key": "source",
+                  "value": "FLAG_EVENT",
+                  "disabled": true
+                },
+                {
+                  "key": "action",
+                  "value": "CREATED",
+                  "disabled": true
+                },
+                {
+                  "key": "actorId",
+                  "value": "{{username}}",
+                  "disabled": true
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Ver evento",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 200 ou 404\", () => pm.expect(pm.response.code).to.be.oneOf([200, 404]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/audit/events/{{event_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "audit",
+                "events",
+                "{{event_id}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "7. Recusas esperadas",
+      "description": "O gateway deve recusar todas.",
+      "item": [
+        {
+          "name": "Sem token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 401\", () => pm.expect(pm.response.code).to.be.oneOf([401]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/me/workspaces",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "me",
+                "workspaces"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Rota interna das flags",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 403\", () => pm.expect(pm.response.code).to.be.oneOf([403]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/flags/internal/workspaces/{{workspace_id}}/read-access",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "flags",
+                "internal",
+                "workspaces",
+                "{{workspace_id}}",
+                "read-access"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Administração do ms-auth",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 404\", () => pm.expect(pm.response.code).to.be.oneOf([404]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/auth/admin/clients",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "auth",
+                "admin",
+                "clients"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Flags sem workspace no token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 403\", () => pm.expect(pm.response.code).to.be.oneOf([403]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/flags/flags",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "flags",
+                "flags"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "8. Sair",
+      "description": "Encerra a renovação e a sessão de login.",
+      "item": [
+        {
+          "name": "Revogar tokens",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/oauth2/revoke",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "oauth2",
+                "revoke"
+              ]
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "token",
+                  "value": "{{refresh_token}}",
+                  "type": "text"
+                }
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "bff-dashboard",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{bff_client_secret}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Encerrar sessão",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 302\", () => pm.expect(pm.response.code).to.be.oneOf([302]));",
+                  "[\"identity_token\", \"refresh_token\", \"id_token\", \"workspace_token\", \"application_token\"].forEach(name => pm.environment.unset(name));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/connect/logout?id_token_hint={{id_token}}&client_id=bff-dashboard&post_logout_redirect_uri=http://app.switchboard.io/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "connect",
+                "logout"
+              ],
+              "query": [
+                {
+                  "key": "id_token_hint",
+                  "value": "{{id_token}}"
+                },
+                {
+                  "key": "client_id",
+                  "value": "bff-dashboard"
+                },
+                {
+                  "key": "post_logout_redirect_uri",
+                  "value": "http://app.switchboard.io/"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        }
+      ]
+    }
+  ]
+}

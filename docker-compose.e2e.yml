@@ -1,0 +1,85 @@
+name: switchboard-e2e
+x-hc: &hc {interval: 3s, timeout: 3s, retries: 60}
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: {POSTGRES_PASSWORD: postgres}
+    volumes: ["./scripts/e2e/init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
+    healthcheck: {<<: *hc, test: ["CMD-SHELL", "psql -h 127.0.0.1 -U postgres -d ms_audit -c 'select 1'"]}
+  redis: {image: "redis:7-alpine"}
+  mailpit: {image: "axllent/mailpit:latest", ports: ["127.0.0.1:18025:8025"]}
+  kafka:
+    image: apache/kafka-native:latest
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+  consul:
+    image: hashicorp/consul:2.0.4
+    command: [agent, -dev, -client=0.0.0.0, '-hcl=acl { enabled = true, default_policy = "deny", tokens { initial_management = "dev-management-token" } }']
+    ports: ["127.0.0.1:8500:8500"]
+    healthcheck: {<<: *hc, test: ["CMD", "wget", "-qO-", "http://localhost:8500/v1/status/leader"]}
+  consul-setup:
+    image: hashicorp/consul:2.0.4
+    entrypoint: ["sh", "/setup.sh"]
+    environment: {CONSUL_HTTP_ADDR: "http://consul:8500", CONSUL_HTTP_TOKEN: dev-management-token, MS_AUTH_ISSUER: "http://ms-auth:9000"}
+    volumes: ["./docker/consul/setup.sh:/setup.sh:ro"]
+    depends_on: {consul: {condition: service_healthy}, ms-auth: {condition: service_healthy}}
+  ms-auth:
+    image: switchboard/ms-auth:latest
+    build: ../ms-auth
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx256m
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ms_auth
+      AUTH_ISSUER_URI: http://ms-auth:9000
+    ports: ["127.0.0.1:9000:9000"]
+    depends_on: {postgres: {condition: service_healthy}}
+    healthcheck: {<<: *hc, test: ["CMD", "wget", "-qO-", "http://localhost:9000/actuator/health"]}
+  ms-workspace-management:
+    image: switchboard/ms-workspace-management:latest
+    build: ../ms-workspace-management
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx256m
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ms_workspace_management
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI: http://ms-auth:9000
+      SPRING_KAFKA_BOOTSTRAPSERVERS: kafka:9092
+      SPRING_APPLICATION_JSON: '{"spring.mail.host":"mailpit","spring.mail.port":1025,"spring.mail.properties":{"mail.smtp.auth":"false","mail.smtp.ssl.enable":"false"}}'
+    ports: ["127.0.0.1:8082:8082"]
+    depends_on: {postgres: {condition: service_healthy}, ms-auth: {condition: service_healthy}}
+    healthcheck: {<<: *hc, test: ["CMD", "wget", "-qO-", "http://localhost:8082/users/v1/actuator/health"]}
+  ms-feature-flags:
+    image: switchboard/ms-feature-flags-management:latest
+    build: ../ms-feature-flags-management
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx256m
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ms_feature_flags_management
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI: http://ms-auth:9000
+      SPRING_KAFKA_BOOTSTRAPSERVERS: kafka:9092
+      CONSUL_URL: http://consul:8500
+      SPRING_DOCKER_COMPOSE_ENABLED: "false"
+    depends_on: {postgres: {condition: service_healthy}, consul-setup: {condition: service_completed_successfully}}
+    healthcheck: {<<: *hc, test: ["CMD", "wget", "-qO-", "http://localhost:8081/feature-flag/v1/actuator/health"]}
+  ms-audit:
+    image: switchboard/ms-audit:latest
+    build: ../ms-audit
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx256m
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ms_audit
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI: http://ms-auth:9000
+      SPRING_KAFKA_BOOTSTRAPSERVERS: kafka:9092
+    depends_on: {postgres: {condition: service_healthy}, ms-auth: {condition: service_healthy}}
+    healthcheck: {<<: *hc, test: ["CMD", "wget", "-qO-", "http://localhost:8084/audit/v1/actuator/health"]}
+  api-gateway:
+    image: switchboard/api-gateway:latest
+    build: ../api-gateway
+    environment: {REDIS_HOST: redis, JAVA_TOOL_OPTIONS: -Xmx256m}
+    ports: ["127.0.0.1:8090:8090"]
+    depends_on: {ms-auth: {condition: service_healthy}}
+    healthcheck: {<<: *hc, test: ["CMD", "wget", "-qO-", "http://localhost:8090/actuator/health"]}

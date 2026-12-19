@@ -1,0 +1,208 @@
+import re
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+from client import (CONSUL, GATEWAY, MAILPIT, PASSWORD, WORKSPACE_SERVICE,
+                    application_token, call, sql, user_token, wait_for)
+
+ACME = "7a1c0e2e-4d5b-4c8e-9f10-2b3c4d5e6f70"
+ACME_URL = f"{GATEWAY}/workspaces/{ACME}"
+INVITES_URL = f"{ACME_URL}/invites"
+WORKSPACE_DB = "ms_workspace_management"
+results = []
+
+
+def check(name, passed, detail=""):
+    results.append(bool(passed))
+    print(f"PASS {name}" if passed else f"FAIL {name}  -> {detail}", flush=True)
+
+
+def check_status(name, expected, response):
+    check(name, response[0] == expected, response)
+    return response[1]
+
+
+def create_users():
+    for username in ("ana", "bob", "carol"):
+        check_status(f"cadastro de {username}", 201, call("POST", f"{GATEWAY}/auth/register", body={
+            "username": username,
+            "email": f"{username}@example.com",
+            "password": PASSWORD,
+            "fullName": f"{username.title()} Test",
+        }))
+
+
+def create_acme_with_ana_as_admin():
+    sql(WORKSPACE_DB, f"""
+        INSERT INTO workspaces (id, name, slug, owner_id) VALUES ('{ACME}', 'Acme', 'acme', 'ana');
+        INSERT INTO workspace_members (workspace_id, user_id, email, role)
+        VALUES ('{ACME}', 'ana', 'ana@example.com', 'ADMIN');
+    """)
+
+
+def test_workspaces(ana, bob):
+    def my_workspaces():
+        return call("GET", f"{WORKSPACE_SERVICE}/me/workspaces", ana)[1]
+
+    def my_workspace_ids():
+        return [workspace["id"] for workspace in my_workspaces()]
+
+    first = my_workspaces()[0]
+    check("ana é ADMIN e ainda não acessou", (first["role"], first["lastAccessedAt"]) == ("ADMIN", None), first)
+
+    beta = check_status("criar workspace", 201,
+                        call("POST", f"{GATEWAY}/workspaces", ana, {"name": "Beta", "slug": "beta"}))["id"]
+    call("POST", f"{GATEWAY}/workspaces/{beta}/access", ana)
+    check_status("registrar acesso", 204, call("POST", f"{ACME_URL}/access", ana))
+    check("último acessado vem primeiro", my_workspace_ids() == [ACME, beta], my_workspace_ids())
+    call("POST", f"{GATEWAY}/workspaces/{beta}/access", ana)
+    check("trocar de workspace muda a ordem", my_workspace_ids() == [beta, ACME], my_workspace_ids())
+
+    check_status("quem não é membro recebe 403", 403, call("POST", f"{ACME_URL}/access", bob))
+    check_status("sem token recebe 401", 401, call("GET", f"{ACME_URL}/members"))
+    return beta
+
+
+def emails_to(address):
+    messages = call("GET", f"{MAILPIT}/messages")[1]["messages"]
+    return [message for message in messages if message["To"][0]["Address"] == address]
+
+
+def invite_token_sent_to(address):
+    message = wait_for(lambda: emails_to(address))[0]
+    html = call("GET", f"{MAILPIT}/message/{message['ID']}")[1]["HTML"]
+    return re.search(r"/invites/([0-9a-f-]{36})", html).group(1)
+
+
+def accept_invite(user, token):
+    return call("POST", f"{WORKSPACE_SERVICE}/invites/accept", user, {"token": token})
+
+
+def test_expired_invite_is_renewed(ana, bob, carol):
+    bob_as_editor = {"email": "bob@example.com", "role": "EDITOR"}
+    bob_as_viewer = {"email": "bob@example.com", "role": "VIEWER"}
+
+    invite = check_status("ADMIN convida", 201, call("POST", INVITES_URL, ana, bob_as_editor))
+    token = invite_token_sent_to("bob@example.com")
+    check_status("convite válido repetido dá 409", 409, call("POST", INVITES_URL, ana, bob_as_editor))
+
+    sql(WORKSPACE_DB, f"""
+        UPDATE invites SET expires_at = NOW() AT TIME ZONE 'utc' - INTERVAL '1 day' WHERE id = '{invite["id"]}'
+    """)
+    listed = call("GET", INVITES_URL, ana)[1]
+    check("lista mostra EXPIRED", [item["status"] for item in listed] == ["EXPIRED"], listed)
+    info = call("GET", f"{WORKSPACE_SERVICE}/invites/{token}/info")[1]
+    check("link público mostra EXPIRED", info["status"] == "EXPIRED", info)
+    check_status("aceitar convite vencido dá 410", 410, accept_invite(bob, token))
+
+    renewed = check_status("convidar de novo renova", 201, call("POST", INVITES_URL, ana, bob_as_viewer))
+    check("renovação mantém o convite e troca o papel",
+          (renewed["id"], renewed["role"], renewed["status"]) == (invite["id"], "VIEWER", "PENDING"), renewed)
+    check_status("reenviar convite", 200, call("POST", f"{INVITES_URL}/{invite['id']}/resend", ana))
+    check("um e-mail por envio", wait_for(lambda: len(emails_to("bob@example.com")) == 3))
+
+    check_status("outra pessoa não aceita o convite", 403, accept_invite(carol, token))
+    check_status("convidado aceita com o link original", 204, accept_invite(bob, token))
+
+
+def test_revoked_invite(ana, carol):
+    invite = call("POST", INVITES_URL, ana, {"email": "carol@example.com", "role": "EDITOR"})[1]
+    token = invite_token_sent_to("carol@example.com")
+    check_status("revogar convite", 204, call("DELETE", f"{INVITES_URL}/{invite['id']}", ana))
+    check_status("convite revogado não entra", 404, accept_invite(carol, token))
+    check_status("revogar de novo dá 409", 409, call("DELETE", f"{INVITES_URL}/{invite['id']}", ana))
+
+
+def change_role(admin, username, role, base_url=ACME_URL):
+    return call("PATCH", f"{base_url}/members/{username}/role", admin, {"role": role})
+
+
+def test_roles(ana, bob):
+    def admin_only_statuses():
+        return [
+            call("POST", INVITES_URL, bob, {"email": "x@example.com", "role": "ADMIN"})[0],
+            call("GET", INVITES_URL, bob)[0],
+            change_role(bob, "bob", "ADMIN")[0],
+            call("DELETE", f"{ACME_URL}/members/ana", bob)[0],
+        ]
+
+    check("VIEWER não gerencia membros nem convites", admin_only_statuses() == [403] * 4, admin_only_statuses())
+    check_status("VIEWER vê os membros", 200, call("GET", f"{ACME_URL}/members", bob))
+    check_status("ADMIN muda o papel", 204, change_role(ana, "bob", "EDITOR"))
+    check("EDITOR não gerencia membros nem convites", admin_only_statuses() == [403] * 4, admin_only_statuses())
+
+    check_status("último ADMIN não é rebaixado", 409, change_role(ana, "ana", "VIEWER"))
+    check_status("último ADMIN não é removido", 409, call("DELETE", f"{ACME_URL}/members/ana", ana))
+    change_role(ana, "bob", "ADMIN")
+    check_status("promoção vale na hora", 200, call("GET", INVITES_URL, bob))
+
+
+def test_admins_demoting_each_other(ana, bob, attempts=40):
+    direct_url = f"{WORKSPACE_SERVICE}/workspaces/{ACME}"
+    outcomes = []
+    with ThreadPoolExecutor(2) as pool:
+        for _ in range(attempts):
+            sql(WORKSPACE_DB, f"UPDATE workspace_members SET role = 'ADMIN' WHERE workspace_id = '{ACME}'")
+            demotions = [
+                pool.submit(change_role, ana, "bob", "VIEWER", direct_url),
+                pool.submit(change_role, bob, "ana", "VIEWER", direct_url),
+            ]
+            outcomes.append(sorted(demotion.result()[0] for demotion in demotions))
+    check(f"{attempts} rebaixamentos simultâneos sempre deixam um ADMIN",
+          all(outcome in ([204, 403], [204, 409]) for outcome in outcomes), outcomes)
+    sql(WORKSPACE_DB, f"UPDATE workspace_members SET role = 'ADMIN' WHERE workspace_id = '{ACME}'")
+
+
+def test_flags(ana, other_workspace):
+    application = application_token("order-service", "order-service-secret", "flags:read")
+    flags_url = f"{GATEWAY}/flags/flags"
+
+    def consul_token():
+        status, body = call("POST", f"{CONSUL}/acl/login",
+                            body={"AuthMethod": "ms-auth", "BearerToken": application})
+        return body["SecretID"] if status == 200 else None
+
+    def flag_in_consul(workspace=ACME, environment="staging"):
+        key = f"feature-flags/{workspace}/order-service/{environment}/new-checkout"
+        return call("GET", f"{CONSUL}/kv/{key}?raw", headers={"X-Consul-Token": consul_token() or ""})
+
+    check("workspace sem flags não dá acesso ao Consul", consul_token() is None)
+    check_status("criar flag", 201, call("POST", flags_url, application, {
+        "flagName": "new-checkout", "serviceName": "order-service", "type": "BOOLEAN",
+    }))
+    check("flag chega desligada ao Consul",
+          wait_for(lambda: flag_in_consul() == (200, {"enabled": False})), flag_in_consul())
+    check_status("ligar flag", 200, call("PATCH", f"{flags_url}/new-checkout", application, {"enabled": True}))
+    check("flag chega ligada ao Consul",
+          wait_for(lambda: flag_in_consul() == (200, {"enabled": True})), flag_in_consul())
+    check_status("aplicação não lê outro workspace", 403, flag_in_consul(workspace=other_workspace))
+    check_status("pessoa sem workspace no token recebe 403", 403, call("GET", flags_url, ana))
+
+
+def test_audit(ana):
+    def recorded_events(source):
+        return len(call("GET", f"{GATEWAY}/audit/events?source={source}&size=50", ana)[1]["content"])
+
+    check("auditoria registra os convites", wait_for(lambda: recorded_events("USER_INVITED") >= 3))
+    check("auditoria registra as flags", wait_for(lambda: recorded_events("FLAG_EVENT") >= 2))
+
+
+def main():
+    create_users()
+    create_acme_with_ana_as_admin()
+    ana, bob, carol = (user_token(username) for username in ("ana", "bob", "carol"))
+
+    beta = test_workspaces(ana, bob)
+    test_expired_invite_is_renewed(ana, bob, carol)
+    test_revoked_invite(ana, carol)
+    test_roles(ana, bob)
+    test_admins_demoting_each_other(ana, bob)
+    test_flags(ana, beta)
+    test_audit(ana)
+
+    print(f"\n{results.count(True)} ok, {results.count(False)} falhas")
+    sys.exit(not all(results))
+
+
+if __name__ == "__main__":
+    main()

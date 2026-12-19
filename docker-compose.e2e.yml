@@ -51,6 +51,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ms_workspace_management
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI: http://ms-auth:9000
       SPRING_KAFKA_BOOTSTRAPSERVERS: kafka:9092
+      MS_AUTH_URL: http://ms-auth:9000
+      FEATURE_FLAGS_URL: http://ms-feature-flags:8081/feature-flag/v1
       SPRING_APPLICATION_JSON: '{"spring.mail.host":"mailpit","spring.mail.port":1025,"spring.mail.properties":{"mail.smtp.auth":"false","mail.smtp.ssl.enable":"false"}}'
     ports: ["127.0.0.1:8082:8082"]
     depends_on: {postgres: {condition: service_healthy}, ms-auth: {condition: service_healthy}}

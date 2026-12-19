@@ -8,6 +8,7 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 
@@ -146,8 +147,27 @@ def claims(token):
 
 
 def application_token(client_id, secret, scope):
+    return request_application_token(client_id, secret, scope)[1]["access_token"]
+
+
+def request_application_token(client_id, secret, scope="flags:read"):
     return auth_call("/oauth2/token", {"grant_type": "client_credentials", "scope": scope},
-                     basic(client_id, secret))[1]["access_token"]
+                     basic(client_id, secret))
+
+
+def consul_login(token):
+    status, body = call("POST", f"{CONSUL}/acl/login", body={"AuthMethod": "ms-auth", "BearerToken": token})
+    return body["SecretID"] if status == 200 else None
+
+
+@contextmanager
+def paused(service):
+    compose = ["docker", "compose", "-f", COMPOSE_FILE]
+    subprocess.run([*compose, "pause", service], check=True, capture_output=True)
+    try:
+        yield
+    finally:
+        subprocess.run([*compose, "unpause", service], check=True, capture_output=True)
 
 
 def sql(database, query):

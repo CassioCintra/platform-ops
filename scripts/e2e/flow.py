@@ -2,8 +2,9 @@ import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-from client import (CONSUL, GATEWAY, HOME, MAILPIT, PASSWORD, WORKSPACE_SERVICE,
-                    UserSession, application_token, call, claims, sql, wait_for)
+from client import (AUTH, CONSUL, GATEWAY, HOME, MAILPIT, PASSWORD, WORKSPACE_SERVICE,
+                    UserSession, application_token, call, claims, consul_login,
+                    paused, request_application_token, sql, wait_for)
 
 ACME = "7a1c0e2e-4d5b-4c8e-9f10-2b3c4d5e6f70"
 ACME_URL = f"{GATEWAY}/workspaces/{ACME}"
@@ -178,6 +179,70 @@ def test_workspace_tokens(ana_session, bob_session, other_workspace):
     check_status("login renovado troca o token", 200, ana_session.enter(ACME))
 
 
+def test_applications(ana_session, bob_session, beta):
+    ana = ana_session.workspace_token(beta)
+    url = f"{GATEWAY}/workspaces/{beta}/applications"
+
+    def create(name="Checkout"):
+        return call("POST", url, ana, {"name": name})
+
+    def active_names():
+        return [application["name"] for application in call("GET", url, ana)[1]]
+
+    def read_consul(path):
+        return call("GET", f"{CONSUL}/kv/feature-flags/{path}", headers={"X-Consul-Token": consul})
+
+    def only_beta_is_visible():
+        status, keys = read_consul("?keys")
+        return status == 200 and all(key.startswith(f"feature-flags/{beta}/") for key in keys)
+
+    created = check_status("ADMIN cria aplicação", 201, create())
+    client_id, secret = created["clientId"], created["clientSecret"]
+    check("lista não mostra o secret", "secret" not in str(call("GET", url, ana)[1]).lower())
+    check_status("nome repetido dá 409", 409, create("checkout"))
+
+    token = application_token(client_id, secret, "flags:read")
+    consul = consul_login(token)
+    check("aplicação entra no Consul sem o workspace ter flags", consul is not None)
+    call("POST", f"{GATEWAY}/flags/flags", ana,
+         {"flagName": "beta-flag", "serviceName": "checkout", "type": "BOOLEAN"})
+    check("aplicação lê o próprio workspace",
+          wait_for(lambda: read_consul(f"{beta}/checkout/staging/beta-flag?raw") == (200, {"enabled": False})))
+    check_status("aplicação nova não lê flag de outro workspace", 403,
+                 read_consul(f"{ACME}/order-service/staging/new-checkout?raw"))
+    check("aplicação só enxerga o próprio workspace", only_beta_is_visible(), read_consul("?keys"))
+    check_status("aplicação nova não altera flag", 403, call("DELETE", f"{GATEWAY}/flags/flags/beta-flag", token))
+    check_status("aplicação não gerencia o workspace", 403, call("GET", url, token))
+
+    acme_url = f"{ACME_URL}/applications"
+    for role in ("VIEWER", "EDITOR"):
+        change_role(ana_session.identity, "bob", role)
+        statuses = [call("POST", acme_url, bob_session.identity, {"name": "x"})[0],
+                    call("GET", acme_url, bob_session.identity)[0]]
+        check(f"{role} não gerencia aplicações", statuses == [403, 403], statuses)
+
+    for who, caller in (("pessoa", ana), ("aplicação", token)):
+        check_status(f"{who} não usa a rota interna do ms-auth", 403,
+                     call("DELETE", f"{AUTH}/internal/applications/{client_id}", caller))
+        check_status(f"{who} não usa a rota interna das flags", 403,
+                     call("PUT", f"{GATEWAY}/flags/internal/workspaces/{beta}/read-access", caller))
+
+    renewed = check_status("gerar secret novo", 200, call("POST", f"{url}/{created['id']}/secret", ana))["clientSecret"]
+    check("secret antigo deixa de valer", request_application_token(client_id, secret)[0] == 401)
+    check("secret novo funciona", request_application_token(client_id, renewed)[0] == 200)
+
+    for service in ("ms-feature-flags", "ms-auth"):
+        with paused(service):
+            check_status(f"sem {service}, criar dá 503", 503, create("Parcial"))
+        check(f"sem {service}, nada fica cadastrado", active_names() == ["Checkout"], active_names())
+    check("depois da falha, criar funciona", wait_for(lambda: create("Parcial")[0] == 201))
+
+    check_status("revogar aplicação", 204, call("DELETE", f"{url}/{created['id']}", ana))
+    check("aplicação revogada não obtém token", request_application_token(client_id, renewed)[0] == 401)
+    check("aplicação revogada sai da lista", active_names() == ["Parcial"], active_names())
+    check_status("nome de aplicação revogada volta a ficar livre", 201, create())
+
+
 def test_removed_member(ana_session, bob_session):
     check_status("remover membro", 204, call("DELETE", f"{ACME_URL}/members/bob", ana_session.identity))
     denied = bob_session.enter(ACME)
@@ -199,9 +264,7 @@ def test_flags(ana_session, bob_session, other_workspace):
     flags_url = f"{GATEWAY}/flags/flags"
 
     def consul_token():
-        status, body = call("POST", f"{CONSUL}/acl/login",
-                            body={"AuthMethod": "ms-auth", "BearerToken": application})
-        return body["SecretID"] if status == 200 else None
+        return consul_login(application)
 
     def flag_in_consul(workspace=ACME, environment="staging"):
         key = f"feature-flags/{workspace}/order-service/{environment}/new-checkout"
@@ -249,6 +312,7 @@ def main():
     test_admins_demoting_each_other(ana, bob)
     test_workspace_tokens(ana_session, bob_session, beta)
     test_flags(ana_session, bob_session, beta)
+    test_applications(ana_session, bob_session, beta)
     test_removed_member(ana_session, bob_session)
     test_audit(ana_session.identity)
     test_logout(ana_session)

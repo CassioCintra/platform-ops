@@ -2,9 +2,9 @@ import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-from client import (AUTH, CONSUL, GATEWAY, HOME, MAILPIT, PASSWORD, WORKSPACE_SERVICE,
+from client import (CONSUL, GATEWAY, HOME, MAILPIT, MS_AUTH, PASSWORD, WORKSPACE_SERVICE,
                     UserSession, application_token, call, claims, consul_login,
-                    paused, request_application_token, sql, wait_for)
+                    paused, published_services, request_application_token, sql, wait_for)
 
 ACME = "7a1c0e2e-4d5b-4c8e-9f10-2b3c4d5e6f70"
 ACME_URL = f"{GATEWAY}/workspaces/{ACME}"
@@ -43,7 +43,7 @@ def create_acme_with_ana_as_admin():
 
 def test_workspaces(ana, bob):
     def my_workspaces():
-        return call("GET", f"{WORKSPACE_SERVICE}/me/workspaces", ana)[1]
+        return call("GET", f"{GATEWAY}/me/workspaces", ana)[1]
 
     def my_workspace_ids():
         return [workspace["id"] for workspace in my_workspaces()]
@@ -76,7 +76,7 @@ def invite_token_sent_to(address):
 
 
 def accept_invite(user, token):
-    return call("POST", f"{WORKSPACE_SERVICE}/invites/accept", user, {"token": token})
+    return call("POST", f"{GATEWAY}/invites/accept", user, {"token": token})
 
 
 def test_expired_invite_is_renewed(ana, bob, carol):
@@ -92,7 +92,7 @@ def test_expired_invite_is_renewed(ana, bob, carol):
     """)
     listed = call("GET", INVITES_URL, ana)[1]
     check("lista mostra EXPIRED", [item["status"] for item in listed] == ["EXPIRED"], listed)
-    info = call("GET", f"{WORKSPACE_SERVICE}/invites/{token}/info")[1]
+    info = call("GET", f"{GATEWAY}/invites/{token}/info")[1]
     check("link público mostra EXPIRED", info["status"] == "EXPIRED", info)
     check_status("aceitar convite vencido dá 410", 410, accept_invite(bob, token))
 
@@ -223,7 +223,7 @@ def test_applications(ana_session, bob_session, beta):
 
     for who, caller in (("pessoa", ana), ("aplicação", token)):
         check_status(f"{who} não usa a rota interna do ms-auth", 403,
-                     call("DELETE", f"{AUTH}/internal/applications/{client_id}", caller))
+                     call("DELETE", f"{MS_AUTH}/internal/applications/{client_id}", caller))
         check_status(f"{who} não usa a rota interna das flags", 403,
                      call("PUT", f"{GATEWAY}/flags/internal/workspaces/{beta}/read-access", caller))
 
@@ -298,6 +298,25 @@ def test_audit(ana):
     check("auditoria registra as flags", wait_for(lambda: recorded_events("FLAG_EVENT") >= 2))
 
 
+def test_network(ana_session):
+    check("só o gateway tem porta aberta", published_services() == ["api-gateway"], published_services())
+    ana = ana_session.identity
+    closed = ["/auth/admin/clients", "/auth/users", "/internal/applications", "/oauth2/introspect", "/dashboard/test"]
+    statuses = {path: call("GET", f"{GATEWAY}{path}", ana)[0] for path in closed}
+    check("gateway não repassa rotas administrativas nem internas", set(statuses.values()) == {404}, statuses)
+    check_status("administração de clients recusa senha pelo gateway", 401,
+                 call("GET", f"{GATEWAY}/auth/admin/clients", headers={"Authorization": "Basic YWRtaW46YWRtaW4="}))
+    check_status("workspaces da pessoa exigem login", 401, call("GET", f"{GATEWAY}/me/workspaces"))
+
+
+def test_login_rate_limit(attempts=80):
+    with ThreadPoolExecutor(20) as pool:
+        statuses = list(pool.map(
+            lambda attempt: call("GET", f"{GATEWAY}/login", headers={"Authorization": f"Basic {attempt}"})[0],
+            range(attempts)))
+    check("excesso de acessos ao login recebe 429", 429 in statuses, statuses)
+
+
 def main():
     create_users()
     create_acme_with_ana_as_admin()
@@ -315,7 +334,9 @@ def main():
     test_applications(ana_session, bob_session, beta)
     test_removed_member(ana_session, bob_session)
     test_audit(ana_session.identity)
+    test_network(ana_session)
     test_logout(ana_session)
+    test_login_rate_limit()
 
     print(f"\n{results.count(True)} ok, {results.count(False)} falhas")
     sys.exit(not all(results))

@@ -7,7 +7,7 @@ services:
     volumes: ["./scripts/e2e/init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
     healthcheck: {<<: *hc, test: ["CMD-SHELL", "psql -h 127.0.0.1 -U postgres -d ms_audit -c 'select 1'"]}
   redis: {image: "redis:7-alpine"}
-  mailpit: {image: "axllent/mailpit:latest", ports: ["127.0.0.1:18025:8025"]}
+  mailpit: {image: "axllent/mailpit:latest"}
   kafka:
     image: apache/kafka-native:latest
     environment:
@@ -24,7 +24,6 @@ services:
   consul:
     image: hashicorp/consul:2.0.4
     command: [agent, -dev, -client=0.0.0.0, '-hcl=acl { enabled = true, default_policy = "deny", tokens { initial_management = "dev-management-token" } }']
-    ports: ["127.0.0.1:8500:8500"]
     healthcheck: {<<: *hc, test: ["CMD", "wget", "-qO-", "http://localhost:8500/v1/status/leader"]}
   consul-setup:
     image: hashicorp/consul:2.0.4
@@ -40,7 +39,6 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ms_auth
       AUTH_ISSUER_URI: http://ms-auth:9000
       WORKSPACE_MANAGEMENT_URL: http://ms-workspace-management:8082/users/v1
-    ports: ["127.0.0.1:9000:9000"]
     depends_on: {postgres: {condition: service_healthy}}
     healthcheck: {<<: *hc, test: ["CMD", "wget", "-qO-", "http://localhost:9000/actuator/health"]}
   ms-workspace-management:
@@ -54,7 +52,6 @@ services:
       MS_AUTH_URL: http://ms-auth:9000
       FEATURE_FLAGS_URL: http://ms-feature-flags:8081/feature-flag/v1
       SPRING_APPLICATION_JSON: '{"spring.mail.host":"mailpit","spring.mail.port":1025,"spring.mail.properties":{"mail.smtp.auth":"false","mail.smtp.ssl.enable":"false"}}'
-    ports: ["127.0.0.1:8082:8082"]
     depends_on: {postgres: {condition: service_healthy}, ms-auth: {condition: service_healthy}}
     healthcheck: {<<: *hc, test: ["CMD", "wget", "-qO-", "http://localhost:8082/users/v1/actuator/health"]}
   ms-feature-flags:

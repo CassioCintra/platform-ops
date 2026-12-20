@@ -111,37 +111,50 @@ então adicione `127.0.0.1 ms-auth kafka` ao `/etc/hosts`. As portas 8500 e 9000
 
 ## Cluster Kubernetes
 
-Um cluster local (k3d) com um pod por serviço, mais Postgres, Kafka, Redis, Consul e Mailpit.
+Um cluster local (k3d) com dois ambientes completos.
 Requer `k3d`, `kubectl` e `openssl`.
+
+| | dev | prod |
+|---|---|---|
+| Gateway | `http://localhost:8092` | `http://localhost:8090` |
+| Microsserviços e gateway | `switchboard-dev` | `switchboard` |
+| Postgres, Kafka, Redis, Consul e Mailpit | `switchboard-dev-infra` | `switchboard-infra` |
+
+Cada ambiente tem os próprios dados, senhas e chave de assinatura. Eles não têm relação com os ambientes
+`dev`, `staging` e `prod` das flags, que existem dentro de cada um.
 
 | Comando | O que faz |
 |---|---|
-| `./scripts/cluster/create.sh` | Cria o cluster, gera as senhas e publica todos os serviços |
+| `./scripts/cluster/create.sh` | Cria o cluster, gera as senhas e publica os serviços em dev e prod |
 | `./scripts/cluster/deploy.sh ms-auth` | Constrói e publica um serviço; sem argumentos, publica todos |
 | `./scripts/cluster/apply.sh` | Reaplica os manifestos com as imagens que já estão rodando |
 | `./scripts/cluster/e2e.sh` | Teste ponta a ponta em uma cópia temporária (`KEEP=1` a mantém) |
 | `k3d cluster stop switchboard` / `start` | Desliga e liga, mantendo os dados |
 | `./scripts/cluster/delete.sh` | Apaga o cluster e os dados, com confirmação |
 
-- **Acesso:** só o gateway, em `http://localhost:8090`. É a mesma porta do `docker-compose.e2e.yml`: desligue um antes de subir o outro.
-- **Logs:** abra o Freelens e escolha o cluster `k3d-switchboard`, namespace `switchboard`. No terminal: `kubectl -n switchboard logs -f deployment/ms-auth`.
-- **E-mails e Consul:** `kubectl -n switchboard port-forward svc/mailpit 8025` ou `svc/consul 8500`.
+`deploy.sh`, `apply.sh` e `e2e.sh` usam dev; para prod, rode com `ENVIRONMENT=prod`.
+
+- **Acesso:** só os gateways. A porta 8090 é a mesma do `docker-compose.e2e.yml`: desligue um antes de subir o outro.
+- **Logs:** abra o Freelens e escolha o cluster `k3d-switchboard` e o namespace. No terminal: `kubectl -n switchboard-dev logs -f deployment/ms-auth`.
+- **E-mails e Consul:** `kubectl -n switchboard-dev-infra port-forward svc/mailpit 8025` ou `svc/consul 8500`.
+- **Rede:** a infraestrutura só aceita conexões dos serviços do mesmo ambiente. Os serviços continuam usando nomes curtos (`kafka`, `postgres`), resolvidos pelo `dnsConfig` de cada overlay.
 - **Senhas e chave de assinatura:** geradas na criação e guardadas nos Secrets `switchboard` e `ms-auth-signing-key`. Não ficam em arquivo nem no git.
 - **Versões:** a imagem leva o commit do serviço, com `-dirty` quando há mudanças sem commit.
 - **Dados:** Postgres, Kafka e Consul guardam em disco; Redis e Mailpit, só em memória.
 
-Os manifestos ficam em `k8s/base`; `k8s/overlays` muda só o namespace e a porta do teste.
+Os manifestos ficam em `k8s/base`, separados em `infrastructure` e `services`; `k8s/overlays` muda só os namespaces e a porta.
 
 > O gateway vê todas as conexões com o IP do balanceador do cluster, então o limite de tentativas de login é compartilhado.
 
 ## Postman
 
 ```bash
-./scripts/cluster/postman-environment.sh <usuário> <senha>
+./scripts/cluster/postman-environment.sh <usuário> <senha>                    # dev
+ENVIRONMENT=prod ./scripts/cluster/postman-environment.sh <usuário> <senha>
 ```
 
-Gera `postman/local.postman_environment.json` com o secret do cluster atual (fora do git). No Postman, importe esse
-arquivo e o `postman/switchboard.postman_collection.json`, escolha o ambiente **Switchboard local** e rode a pasta
+Gera `postman/<ambiente>.postman_environment.json` com o secret do cluster atual (fora do git). No Postman, importe esse
+arquivo e o `postman/switchboard.postman_collection.json`, escolha o ambiente **Switchboard dev** ou **Switchboard prod** e rode a pasta
 **1. Login**. Depois disso, a collection renova os tokens e entra no `workspace_id` do ambiente sozinha.
 
 Todas as chamadas passam pelo gateway e levam um `X-Correlator` que começa com `postman-`.

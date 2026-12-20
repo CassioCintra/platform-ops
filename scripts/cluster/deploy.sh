@@ -15,5 +15,5 @@ for repository in ${*:-$REPOSITORIES}; do
     images="$images switchboard-registry:5000/$tag"
 done
 
-create_secrets switchboard
-apply_manifests local switchboard "$images $(running_images)"
+create_secrets "$NAMESPACE"
+apply_manifests "$ENVIRONMENT" "$NAMESPACE" "$images $(running_images "$NAMESPACE")"

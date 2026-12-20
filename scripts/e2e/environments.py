@@ -48,18 +48,27 @@ class Compose:
 
 class Cluster:
     SERVICE_PORTS = {"api-gateway": 8091}
+    INFRASTRUCTURE = {"postgres", "kafka", "redis", "consul", "mailpit"}
 
     def __init__(self, namespace):
-        self.kubectl = ["kubectl", "--context", "k3d-switchboard", "-n", namespace]
+        self.namespace = namespace
+        self.kubectl = self._kubectl(namespace)
         self.forwards = {}
         atexit.register(self._close_forwards)
+
+    @staticmethod
+    def _kubectl(namespace):
+        return ["kubectl", "--context", "k3d-switchboard", "-n", namespace]
+
+    def _kubectl_for(self, service):
+        return self._kubectl(f"{self.namespace}-infra") if service in self.INFRASTRUCTURE else self.kubectl
 
     def _close_forwards(self):
         for process, _, _ in self.forwards.values():
             process.terminate()
 
     def _forward(self, service, port, local_port=""):
-        process = subprocess.Popen([*self.kubectl, "port-forward", f"svc/{service}", f"{local_port}:{port}"],
+        process = subprocess.Popen([*self._kubectl_for(service), "port-forward", f"svc/{service}", f"{local_port}:{port}"],
                                    stdout=subprocess.PIPE, text=True)
         local_port = re.search(r"127\.0\.0\.1:(\d+)", process.stdout.readline()).group(1)
         self.forwards[service] = (process, port, local_port)
@@ -85,10 +94,11 @@ class Cluster:
             self._forward(service, port, local_port)
 
     def sql(self, database, query):
-        return run(*self.kubectl, "exec", "postgres-0", "--", "psql", "-U", "postgres", "-d", database, "-tAc", query)
+        return run(*self._kubectl_for("postgres"), "exec", "postgres-0", "--", "psql", "-U", "postgres", "-d", database, "-tAc", query)
 
     def published_services(self):
-        services = json.loads(run(*self.kubectl, "get", "services", "-o", "json"))["items"]
+        services = [service for kubectl in (self.kubectl, self._kubectl_for("postgres"))
+                    for service in json.loads(run(*kubectl, "get", "services", "-o", "json"))["items"]]
         return sorted(service["metadata"]["name"] for service in services if service["spec"]["type"] != "ClusterIP")
 
 

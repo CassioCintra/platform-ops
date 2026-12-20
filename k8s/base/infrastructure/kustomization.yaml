@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - network.yaml
+  - postgres.yaml
+  - kafka.yaml
+  - redis.yaml
+  - mailpit.yaml
+  - consul.yaml
+  - consul-setup.yaml
+configMapGenerator:
+  - name: postgres-databases
+    files: [../../../docker/postgres/databases.sql]
+  - name: consul-setup
+    files: [../../../docker/consul/setup.sh]
+patches:
+  - target: {kind: Deployment|StatefulSet}
+    patch: |-
+      - {op: add, path: /spec/template/spec/enableServiceLinks, value: false}
+      - {op: add, path: /spec/template/spec/automountServiceAccountToken, value: false}

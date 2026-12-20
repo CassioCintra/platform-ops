@@ -42,29 +42,3 @@ spec:
       spec:
         accessModes: [ReadWriteOnce]
         resources: {requests: {storage: 1Gi}}
----
-apiVersion: batch/v1
-kind: Job
-metadata:
-  name: consul-setup
-spec:
-  template:
-    metadata: {labels: {app: consul-setup}}
-    spec:
-      restartPolicy: OnFailure
-      enableServiceLinks: false
-      automountServiceAccountToken: false
-      containers:
-        - name: consul-setup
-          image: hashicorp/consul:2.0.4
-          command: [sh, -c, "until wget -qO /dev/null http://ms-auth:9000/oauth2/jwks && sh /setup/setup.sh; do sleep 3; done"]
-          env:
-            - {name: CONSUL_HTTP_ADDR, value: "http://consul:8500"}
-            - {name: MS_AUTH_ISSUER, value: "http://ms-auth:9000"}
-            - name: CONSUL_HTTP_TOKEN
-              valueFrom: {secretKeyRef: {name: switchboard, key: CONSUL_MANAGEMENT_TOKEN}}
-          volumeMounts:
-            - {name: setup, mountPath: /setup}
-      volumes:
-        - name: setup
-          configMap: {name: consul-setup}

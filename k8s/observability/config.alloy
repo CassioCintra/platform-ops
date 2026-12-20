@@ -1,0 +1,65 @@
+discovery.kubernetes "pods" {
+  role = "pod"
+  namespaces {
+    names = ["switchboard", "switchboard-infra"]
+  }
+}
+
+discovery.relabel "pods" {
+  targets = discovery.kubernetes.pods.targets
+  rule {
+    source_labels = ["__meta_kubernetes_pod_phase"]
+    regex         = "Succeeded|Failed"
+    action        = "drop"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_namespace"]
+    target_label  = "namespace"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app"]
+    target_label  = "service"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_name"]
+    target_label  = "pod"
+  }
+}
+
+loki.source.kubernetes "pods" {
+  targets    = discovery.relabel.pods.output
+  forward_to = [loki.process.switchboard.receiver]
+}
+
+loki.process "switchboard" {
+  forward_to = [loki.write.loki.receiver]
+
+  stage.replace {
+    expression = "/invites/([^/\\s\\],?\"]+)"
+    replace    = "***"
+  }
+
+  stage.match {
+    selector = "{namespace=\"switchboard\", service!=\"front-dashboard\"}"
+
+    stage.multiline {
+      firstline     = "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} "
+      max_wait_time = "3s"
+    }
+    stage.regex {
+      expression = "^\\S+ \\S+ \\[(?P<correlator>[^\\]]*)\\] (?P<level>[A-Z]+)\\s"
+    }
+    stage.labels {
+      values = { level = "" }
+    }
+    stage.structured_metadata {
+      values = { correlator = "" }
+    }
+  }
+}
+
+loki.write "loki" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

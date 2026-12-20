@@ -132,6 +132,7 @@ Cada ambiente tem os próprios dados, senhas e chave de assinatura. Eles não t�
 | `./scripts/cluster/deploy.sh ms-auth` | Constrói e publica um serviço; sem argumentos, publica todos |
 | `./scripts/cluster/apply.sh` | Reaplica os manifestos com as imagens que já estão rodando |
 | `./scripts/cluster/jenkins.sh` | Instala ou atualiza o Jenkins |
+| `./scripts/cluster/observability.sh` | Instala ou atualiza o Grafana e o Loki |
 | `./scripts/cluster/credentials.sh` | Pede os tokens do Docker Hub e do GitHub e os guarda para os releases |
 | `./scripts/cluster/e2e.sh [imagem...]` | Teste ponta a ponta em uma cópia temporária, trocando só as imagens informadas (`KEEP=1` a mantém) |
 | `k3d cluster stop switchboard` / `start` | Desliga e liga, mantendo os dados |
@@ -140,7 +141,7 @@ Cada ambiente tem os próprios dados, senhas e chave de assinatura. Eles não t�
 `deploy.sh`, `apply.sh` e `e2e.sh` usam dev; para prod, rode com `ENVIRONMENT=prod`.
 
 - **Acesso:** só os gateways e os BFFs. A porta 8090 é a mesma do `docker-compose.e2e.yml`: desligue um antes de subir o outro.
-- **Logs:** abra o Freelens e escolha o cluster `k3d-switchboard` e o namespace. No terminal: `kubectl -n switchboard-dev logs -f deployment/ms-auth`.
+- **Logs:** no Grafana, com todos os pods juntos ([Observabilidade](#observabilidade)). Para um pod só, abra o Freelens e escolha o cluster `k3d-switchboard` e o namespace. No terminal: `kubectl -n switchboard-dev logs -f deployment/ms-auth`.
 - **E-mails e Consul:** `kubectl -n switchboard-dev-infra port-forward svc/mailpit 8025` ou `svc/consul 8500`.
 - **Rede:** a infraestrutura só aceita conexões dos serviços do mesmo ambiente. Os serviços continuam usando nomes curtos (`kafka`, `postgres`), resolvidos pelo `dnsConfig` de cada overlay.
 - **Front:** só alcança o BFF, por regra de rede. O navegador usa só o endereço do front, que repassa `/api` e `/auth`.
@@ -173,8 +174,24 @@ Sem commits desses tipos, não faz nada; se a versão da `main` já foi publicad
 - **Tokens dos releases:** rode `credentials.sh` no seu terminal; ele reinicia o Jenkins. Repita ao recriar o cluster ou quando um token vencer.
 - **Configuração:** jobs, pipeline e plugins ficam em `k8s/jenkins` e `docker/jenkins`. Mude os arquivos e rode `jenkins.sh` de novo; o que for mudado pela tela se perde.
 - **Builds:** um por vez, em um pod com Docker próprio. Esse pod é privilegiado, então só constrói as branches `development` e `main`, nunca PRs de forks.
-- **Variáveis:** se o repositório do serviço tiver `k8s/common.env` (valores iguais em todos os ambientes), `k8s/<ambiente>.env` ou os dois, o Jenkins cria com eles um ConfigMap da versão e troca a imagem e as variáveis juntas. A volta automática restaura as duas. Hoje, o `bff-dashboard`, o `front-dashboard` e o `ms-auth` usam esse formato.
+- **Variáveis:** se o repositório do serviço tiver `k8s/common.env` (valores iguais em todos os ambientes), `k8s/<ambiente>.env` ou os dois, o Jenkins cria com eles um ConfigMap da versão e troca a imagem e as variáveis juntas. A volta automática restaura as duas. Hoje, o `bff-dashboard`, o `front-dashboard`, o `ms-auth` e o `ms-feature-flags-management` usam esse formato.
 - **Manifestos:** o resto do que está em `k8s/` aqui é aplicado com `apply.sh`.
+
+### Observabilidade
+
+```bash
+./scripts/cluster/observability.sh
+kubectl -n observability port-forward svc/grafana 3000
+kubectl -n observability get secret grafana -o jsonpath='{.data.ADMIN_PASSWORD}' | base64 -d
+```
+
+Abra `http://localhost:3000` com o usuário `admin` e o painel **Switchboard / Logs das requisições**. Cole um correlator
+para ver a requisição inteira, do BFF aos microsserviços, ou filtre por serviço, nível e texto.
+
+- **Coleta:** o Alloy lê os logs dos pods de `switchboard` e `switchboard-infra` pela API do cluster, só com permissão de leitura, e envia ao Loki. Os serviços não mudam.
+- **Retenção:** 7 dias, em disco.
+- **Convites:** o token que aparece no caminho `/invites/<token>` vira `***` antes de ser guardado.
+- **Configuração:** o painel e a coleta ficam em `k8s/observability`. Mude os arquivos e rode `observability.sh` de novo; mudanças feitas pela tela se perdem.
 
 ## Postman
 

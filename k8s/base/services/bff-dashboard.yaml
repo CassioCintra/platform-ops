@@ -26,19 +26,10 @@ spec:
           resources:
             requests: {cpu: 50m, memory: 96Mi}
             limits: {memory: 256Mi}
+          envFrom:
+            - configMapRef: {name: bff-dashboard-unset}
           env:
-            - {name: PUBLIC_URL, value: "http://localhost:8093"}
-            - {name: GATEWAY_URL, value: "http://api-gateway:8090"}
-            - {name: REDIS_URL, value: "redis://redis:6379"}
             - name: AUTH_CLIENT_SECRET
               valueFrom: {secretKeyRef: {name: switchboard, key: BFF_DASHBOARD_CLIENT_SECRET}}
             - name: SESSION_SECRET
               valueFrom: {secretKeyRef: {name: bff-dashboard, key: SESSION_SECRET}}
-            - {name: PORT, value: "3000"}
-            - {name: TRUSTED_PROXIES, value: ""}
-            - {name: AUTH_ISSUER_URI, value: "http://ms-auth:9000"}
-            - {name: AUTH_CLIENT_ID, value: "bff-dashboard"}
-            - {name: SESSION_IDLE_SECONDS, value: "1800"}
-            - {name: SESSION_LIFETIME_SECONDS, value: "43200"}
-            - {name: LOGIN_MAXIMUM_FAILURES, value: "5"}
-            - {name: LOGIN_BLOCK_SECONDS, value: "60"}

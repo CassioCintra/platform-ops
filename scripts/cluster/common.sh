@@ -46,12 +46,23 @@ create_secrets() { # create_secrets <namespace>
     fi
 }
 
+create_variables() { # create_variables <namespace> <ambiente> <serviço> <nome>
+    kube -n "$1" get configmap "$4" >/dev/null 2>&1 && return
+    kube -n "$1" create configmap "$4" \
+        --from-env-file="$ROOT/../$3/k8s/common.env" --from-env-file="$ROOT/../$3/k8s/$2.env"
+}
+
 apply_manifests() { # apply_manifests <overlay> <namespace> <images>
     manifests=$(kubectl kustomize --load-restrictor LoadRestrictionsNone "$ROOT/k8s/overlays/$1")
     for image in $3; do
-        manifests=$(echo "$manifests" | sed "s#[^ ]*/$(basename "${image%:*}"):unset#$image#")
+        service=$(basename "${image%:*}")
+        variables="$service-${image##*:}"
+        if echo "$manifests" | grep -q "name: $service-unset"; then
+            create_variables "$2" "$1" "$service" "$variables"
+        fi
+        manifests=$(echo "$manifests" | sed "s#[^ ]*/$service:unset#$image#; s#name: $service-unset#name: $variables#")
     done
-    if echo "$manifests" | grep ':unset'; then
+    if echo "$manifests" | grep '[:-]unset'; then
         echo "Há serviços sem imagem. Rode deploy.sh sem argumentos." >&2
         return 1
     fi

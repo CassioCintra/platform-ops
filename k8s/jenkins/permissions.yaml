@@ -36,6 +36,7 @@ metadata:
 rules:
   - {apiGroups: [apps], resources: [deployments], verbs: [get, list, watch, patch]}
   - {apiGroups: [apps], resources: [replicasets], verbs: [get, list, watch]}
+  - {apiGroups: [""], resources: [configmaps], verbs: [get, create]}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -53,6 +54,7 @@ metadata:
 rules:
   - {apiGroups: [apps], resources: [deployments], verbs: [get, list, watch, patch]}
   - {apiGroups: [apps], resources: [replicasets], verbs: [get, list, watch]}
+  - {apiGroups: [""], resources: [configmaps], verbs: [get, create]}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

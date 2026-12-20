@@ -1,4 +1,6 @@
+def targetEnvironment = release ? 'prod' : 'dev'
 def image = ''
+def variables = ''
 def version = ''
 def pending = true
 
@@ -55,6 +57,7 @@ pipeline {
                     steps {
                         script {
                             def source = git(url: "https://github.com/CassioCintra/${service}.git", branch: branch)
+                            stash(name: 'variables', includes: 'k8s/*.env', allowEmpty: true)
                             if (release) {
                                 writeFile(file: "${env.WORKSPACE_TMP}/next-version.sh", text: nextVersionScript, encoding: 'Base64')
                                 def answer = sh(script: 'sh "$WORKSPACE_TMP/next-version.sh"', returnStdout: true).trim().tokenize(' ')
@@ -66,6 +69,7 @@ pipeline {
                                 image = "switchboard-registry:5000/${service}:${source.GIT_COMMIT.take(7)}"
                                 currentBuild.description = source.GIT_COMMIT.take(7)
                             }
+                            variables = image ? "${service}-${image.tokenize(':').last()}" : ''
                         }
                         container('docker') {
                             sh 'timeout 60 sh -c "until docker info >/dev/null 2>&1; do sleep 1; done"'
@@ -140,9 +144,19 @@ pipeline {
             }
             options { skipDefaultCheckout() }
             steps {
+                unstash 'variables'
                 container('kubectl') {
                     sh """
-                        kubectl -n ${namespace} set image deployment/${deployment} app=${image}
+                        if [ -d k8s ]; then
+                            kubectl -n ${namespace} get configmap ${variables} >/dev/null 2>&1 || \\
+                                kubectl -n ${namespace} create configmap ${variables} \\
+                                    --from-env-file=k8s/common.env --from-env-file=k8s/${targetEnvironment}.env
+                            kubectl -n ${namespace} patch deployment ${deployment} -p '{"spec": {"template": {"spec": {"containers": [
+                                {"name": "app", "image": "${image}", "envFrom": [{"configMapRef": {"name": "${variables}"}}]}
+                            ]}}}}'
+                        else
+                            kubectl -n ${namespace} set image deployment/${deployment} app=${image}
+                        fi
                         if ! kubectl -n ${namespace} rollout status deployment/${deployment} --timeout=300s; then
                             kubectl -n ${namespace} rollout undo deployment/${deployment}
                             kubectl -n ${namespace} rollout status deployment/${deployment} --timeout=300s

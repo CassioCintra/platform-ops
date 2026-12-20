@@ -171,7 +171,8 @@ Sem commits desses tipos, não faz nada; se a versão da `main` já foi publicad
 - **Tokens dos releases:** rode `credentials.sh` no seu terminal; ele reinicia o Jenkins. Repita ao recriar o cluster ou quando um token vencer.
 - **Configuração:** jobs, pipeline e plugins ficam em `k8s/jenkins` e `docker/jenkins`. Mude os arquivos e rode `jenkins.sh` de novo; o que for mudado pela tela se perde.
 - **Builds:** um por vez, em um pod com Docker próprio. Esse pod é privilegiado, então só constrói as branches `development` e `main`, nunca PRs de forks.
-- **Manifestos:** o Jenkins só troca a imagem dos serviços. Mudanças em `k8s/` são aplicadas com `apply.sh`.
+- **Variáveis:** se o repositório do serviço tiver `k8s/common.env` e `k8s/<ambiente>.env`, o Jenkins cria com eles um ConfigMap da versão e troca a imagem e as variáveis juntas. A volta automática restaura as duas. Hoje, só o `bff-dashboard` usa esse formato.
+- **Manifestos:** o resto do que está em `k8s/` aqui é aplicado com `apply.sh`.
 
 ## Postman
 

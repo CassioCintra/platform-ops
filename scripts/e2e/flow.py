@@ -559,6 +559,8 @@ def test_dashboard_registration():
     check_status("cadastro pelo dashboard", 201, dave.call("POST", "/auth/register", person))
     check_status("cadastro não abre a sessão", 401, dave.session())
     check_status("cadastrado entra no dashboard", 200, dave.login("dave"))
+    by_email = check_status("cadastrado entra com o e-mail", 200, Dashboard().login("Dave@example.com"))
+    check("o e-mail leva à mesma conta", by_email["user"]["id"] == "dave", by_email)
     repeated = check_status("nome de usuário repetido dá 409", 409,
                             dave.call("POST", "/auth/register", {**person, "email": "other@example.com"}))
     check("cadastro repetido mostra o motivo", repeated["detail"] == "The username is already in use.", repeated)

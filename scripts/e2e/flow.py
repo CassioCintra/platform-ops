@@ -501,6 +501,8 @@ def test_dashboard_workspace():
     flag = {"flagName": "gamma-flag", "serviceName": "checkout"}
     check_status("VIEWER não cria flag pelo dashboard", 403, bob.change("POST", f"{url}/flags", flag))
     check_status("ADMIN cria flag pelo dashboard", 201, ana.change("POST", f"{url}/flags", flag))
+    check_status("flag não nasce expirada", 400,
+                 ana.change("POST", f"{url}/flags", {**flag, "flagName": "old-flag", "expiresAt": "2020-01-01"}))
     check_status("flag repetida dá 409 pelo dashboard", 409, ana.change("POST", f"{url}/flags", flag))
     states = check_status("dashboard liga só em dev", 200, ana.change(
         "PUT", f"{url}/flags/gamma-flag/environments/dev", {"enabled": True}))["environments"]

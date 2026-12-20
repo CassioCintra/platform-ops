@@ -7,6 +7,7 @@ resources:
   - ms-feature-flags.yaml
   - ms-audit.yaml
   - api-gateway.yaml
+  - bff-dashboard.yaml
 patches:
   - target: {kind: Deployment}
     patch: |-
@@ -14,5 +15,7 @@ patches:
       - {op: add, path: /spec/template/spec/automountServiceAccountToken, value: false}
   - target: {kind: Deployment, labelSelector: component=microservice}
     path: microservice.yaml
+  - target: {kind: Deployment, labelSelector: "component=microservice,runtime!=node"}
+    path: java.yaml
   - target: {kind: Deployment, labelSelector: database=postgres}
     path: uses-postgres.yaml

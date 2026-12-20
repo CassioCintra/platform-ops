@@ -81,11 +81,11 @@ KEEP=1 ./scripts/e2e/run.sh     # deixa os serviços no ar no final
 docker compose -f docker-compose.e2e.yml down -v
 ```
 
-Faz o build dos cinco serviços com o código local e verifica login, workspaces, convites, papéis,
+Faz o build dos seis serviços com o código local e verifica login, workspaces, convites, papéis,
 flags no Consul e auditoria. Cada execução começa com bancos vazios. Se algo falhar, os serviços
 ficam no ar para investigação.
 
-Só o `api-gateway` fica acessível de fora, em `http://localhost:8090`. O teste acessa o Consul, os
+Só o `api-gateway` e o `bff-dashboard` ficam acessíveis de fora, em `http://localhost:8090` e `http://localhost:8093`. O teste acessa o Consul, os
 e-mails (Mailpit) e as rotas internas pelos endereços da rede do Docker, o que exige Linux.
 
 ### Desenvolvimento
@@ -118,6 +118,7 @@ Requer `k3d`, `kubectl` e `openssl`.
 | | dev | prod |
 |---|---|---|
 | Gateway | `http://localhost:8092` | `http://localhost:8090` |
+| Dashboard (BFF) | `http://localhost:8095` | `http://localhost:8093` |
 | Microsserviços e gateway | `switchboard-dev` | `switchboard` |
 | Postgres, Kafka, Redis, Consul e Mailpit | `switchboard-dev-infra` | `switchboard-infra` |
 
@@ -131,17 +132,18 @@ Cada ambiente tem os próprios dados, senhas e chave de assinatura. Eles não t�
 | `./scripts/cluster/apply.sh` | Reaplica os manifestos com as imagens que já estão rodando |
 | `./scripts/cluster/jenkins.sh` | Instala ou atualiza o Jenkins |
 | `./scripts/cluster/credentials.sh` | Pede os tokens do Docker Hub e do GitHub e os guarda para os releases |
-| `./scripts/cluster/e2e.sh` | Teste ponta a ponta em uma cópia temporária (`KEEP=1` a mantém) |
+| `./scripts/cluster/e2e.sh [imagem...]` | Teste ponta a ponta em uma cópia temporária, trocando só as imagens informadas (`KEEP=1` a mantém) |
 | `k3d cluster stop switchboard` / `start` | Desliga e liga, mantendo os dados |
 | `./scripts/cluster/delete.sh` | Apaga o cluster e os dados, com confirmação |
 
 `deploy.sh`, `apply.sh` e `e2e.sh` usam dev; para prod, rode com `ENVIRONMENT=prod`.
 
-- **Acesso:** só os gateways. A porta 8090 é a mesma do `docker-compose.e2e.yml`: desligue um antes de subir o outro.
+- **Acesso:** só os gateways e os BFFs. A porta 8090 é a mesma do `docker-compose.e2e.yml`: desligue um antes de subir o outro.
 - **Logs:** abra o Freelens e escolha o cluster `k3d-switchboard` e o namespace. No terminal: `kubectl -n switchboard-dev logs -f deployment/ms-auth`.
 - **E-mails e Consul:** `kubectl -n switchboard-dev-infra port-forward svc/mailpit 8025` ou `svc/consul 8500`.
 - **Rede:** a infraestrutura só aceita conexões dos serviços do mesmo ambiente. Os serviços continuam usando nomes curtos (`kafka`, `postgres`), resolvidos pelo `dnsConfig` de cada overlay.
-- **Senhas e chave de assinatura:** geradas na criação e guardadas nos Secrets `switchboard` e `ms-auth-signing-key`. Não ficam em arquivo nem no git.
+- **BFF:** só alcança o gateway e o Redis, por regra de rede. Trocar o Secret `bff-dashboard` encerra as sessões abertas.
+- **Senhas e chave de assinatura:** geradas na criação e guardadas nos Secrets `switchboard`, `ms-auth-signing-key` e `bff-dashboard`. Não ficam em arquivo nem no git.
 - **Versões:** a imagem leva o commit do serviço, com `-dirty` quando há mudanças sem commit.
 - **Dados:** Postgres, Kafka e Consul guardam em disco; Redis e Mailpit, só em memória.
 
@@ -187,4 +189,4 @@ Gere o ambiente de novo sempre que recriar o cluster.
 
 ## Planejado
 
-BFF e front do dashboard.
+Front do dashboard.

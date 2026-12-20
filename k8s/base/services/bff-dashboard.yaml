@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: bff-dashboard
+spec:
+  type: LoadBalancer
+  selector: {app: bff-dashboard}
+  ports: [{port: 8093, targetPort: 3000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bff-dashboard
+  labels: {component: microservice, runtime: node}
+spec:
+  selector: {matchLabels: {app: bff-dashboard}}
+  template:
+    metadata: {labels: {app: bff-dashboard}}
+    spec:
+      containers:
+        - name: app
+          image: switchboard-registry:5000/bff-dashboard:unset
+          ports: [{name: http, containerPort: 3000}]
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {memory: 256Mi}
+          env:
+            - {name: PUBLIC_URL, value: "http://localhost:8093"}
+            - {name: GATEWAY_URL, value: "http://api-gateway:8090"}
+            - {name: REDIS_URL, value: "redis://redis:6379"}
+            - name: AUTH_CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: switchboard, key: BFF_DASHBOARD_CLIENT_SECRET}}
+            - name: SESSION_SECRET
+              valueFrom: {secretKeyRef: {name: bff-dashboard, key: SESSION_SECRET}}

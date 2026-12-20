@@ -12,6 +12,7 @@ def run(*command):
 
 
 class Compose:
+    ISOLATES_BFF = False
     FILE = Path(__file__).resolve().parents[2] / "docker-compose.e2e.yml"
     SECRETS = {
         "BFF_DASHBOARD_CLIENT_SECRET": "bff-dashboard-secret",
@@ -47,7 +48,8 @@ class Compose:
 
 
 class Cluster:
-    SERVICE_PORTS = {"api-gateway": 8091}
+    ISOLATES_BFF = True
+    SERVICE_PORTS = {"api-gateway": 8091, "bff-dashboard": 8094}
     INFRASTRUCTURE = {"postgres", "kafka", "redis", "consul", "mailpit"}
     STATEFUL = {"postgres", "kafka", "consul"}
 
@@ -96,6 +98,11 @@ class Cluster:
             process.terminate()
             process.wait()
             self._forward(service, port, local_port)
+
+    def bff_reaches(self, url=None):
+        target = f"'{url}'" if url else "process.env.GATEWAY_URL + '/actuator/health'"
+        script = f"fetch({target}, {{signal: AbortSignal.timeout(5000)}}).then(() => console.log('yes'), () => console.log('no'))"
+        return run(*self.kubectl, "exec", "deployment/bff-dashboard", "--", "node", "-e", script) == "yes"
 
     def sql(self, database, query):
         return run(*self._kubectl_for("postgres"), "exec", "postgres-0", "--", "psql", "-U", "postgres", "-d", database, "-tAc", query)

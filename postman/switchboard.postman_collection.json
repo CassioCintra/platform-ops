@@ -25,7 +25,7 @@
           "const correlator = \"postman-\" + pm.info.requestName.normalize(\"NFD\").replace(/[^a-zA-Z0-9]+/g, \"-\").toLowerCase() + \"-\" + Date.now();",
           "pm.request.headers.upsert({ key: \"X-Correlator\", value: correlator });",
           "",
-          "const isAuthRoute = [\"/auth\", \"/oauth2\", \"/login\", \"/connect\"].some(prefix => path.startsWith(prefix));",
+          "const isAuthRoute = [\"/auth\", \"/oauth2\", \"/api/session\"].some(prefix => path.startsWith(prefix));",
           "const isFresh = token => {",
           "    if (!token) return false;",
           "    const payload = token.split(\".\")[1].replace(/-/g, \"+\").replace(/_/g, \"/\");",
@@ -72,7 +72,6 @@
           "        requestToken({ grant_type: \"refresh_token\", refresh_token: pm.environment.get(\"refresh_token\") }, tokens => {",
           "            pm.environment.set(\"identity_token\", tokens.access_token);",
           "            pm.environment.set(\"refresh_token\", tokens.refresh_token);",
-          "            pm.environment.set(\"id_token\", tokens.id_token);",
           "            enterWorkspace();",
           "        });",
           "    }",
@@ -129,252 +128,7 @@
           "response": []
         },
         {
-          "name": "Iniciar login",
-          "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const verifier = pm.variables.replaceIn(\"{{$guid}}{{$guid}}\");",
-                  "const challenge = CryptoJS.SHA256(verifier).toString(CryptoJS.enc.Base64).replace(/\\+/g, \"-\").replace(/\\//g, \"_\").replace(/=+$/, \"\");",
-                  "[\"identity_token\", \"refresh_token\", \"id_token\", \"workspace_token\"].forEach(name => pm.environment.unset(name));",
-                  "pm.environment.set(\"code_verifier\", verifier);",
-                  "pm.environment.set(\"code_challenge\", challenge);"
-                ]
-              }
-            },
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"responde 302\", () => pm.expect(pm.response.code).to.be.oneOf([302]));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "text/html"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/oauth2/authorize?response_type=code&client_id=bff-dashboard&redirect_uri=http://app.switchboard.io/callback&scope=openid%20profile%20email&code_challenge={{code_challenge}}&code_challenge_method=S256",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "oauth2",
-                "authorize"
-              ],
-              "query": [
-                {
-                  "key": "response_type",
-                  "value": "code"
-                },
-                {
-                  "key": "client_id",
-                  "value": "bff-dashboard"
-                },
-                {
-                  "key": "redirect_uri",
-                  "value": "http://app.switchboard.io/callback"
-                },
-                {
-                  "key": "scope",
-                  "value": "openid%20profile%20email"
-                },
-                {
-                  "key": "code_challenge",
-                  "value": "{{code_challenge}}"
-                },
-                {
-                  "key": "code_challenge_method",
-                  "value": "S256"
-                }
-              ]
-            },
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "response": [],
-          "protocolProfileBehavior": {
-            "followRedirects": false
-          }
-        },
-        {
-          "name": "Abrir tela de login",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"responde 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
-                  "pm.environment.set(\"csrf\", pm.response.text().match(/name=\"_csrf\"[^>]*value=\"([^\"]+)\"/)[1]);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "text/html"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/login",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "login"
-              ]
-            },
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "Enviar usuário e senha",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"responde 302\", () => pm.expect(pm.response.code).to.be.oneOf([302]));",
-                  "pm.test(\"usuário e senha aceitos\", () => pm.expect(pm.response.headers.get(\"Location\")).to.not.include(\"error\"));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "text/html"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/login",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "login"
-              ]
-            },
-            "body": {
-              "mode": "urlencoded",
-              "urlencoded": [
-                {
-                  "key": "username",
-                  "value": "{{username}}",
-                  "type": "text"
-                },
-                {
-                  "key": "password",
-                  "value": "{{password}}",
-                  "type": "text"
-                },
-                {
-                  "key": "_csrf",
-                  "value": "{{csrf}}",
-                  "type": "text"
-                }
-              ]
-            },
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "response": [],
-          "protocolProfileBehavior": {
-            "followRedirects": false
-          }
-        },
-        {
-          "name": "Receber código",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"responde 302\", () => pm.expect(pm.response.code).to.be.oneOf([302]));",
-                  "const location = pm.response.headers.get(\"Location\");",
-                  "pm.test(\"recebe o código\", () => pm.expect(location).to.include(\"code=\"));",
-                  "pm.environment.set(\"code\", (location.match(/[?&]code=([^&]+)/) || [])[1]);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "text/html"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/oauth2/authorize?response_type=code&client_id=bff-dashboard&redirect_uri=http://app.switchboard.io/callback&scope=openid%20profile%20email&code_challenge={{code_challenge}}&code_challenge_method=S256",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "oauth2",
-                "authorize"
-              ],
-              "query": [
-                {
-                  "key": "response_type",
-                  "value": "code"
-                },
-                {
-                  "key": "client_id",
-                  "value": "bff-dashboard"
-                },
-                {
-                  "key": "redirect_uri",
-                  "value": "http://app.switchboard.io/callback"
-                },
-                {
-                  "key": "scope",
-                  "value": "openid%20profile%20email"
-                },
-                {
-                  "key": "code_challenge",
-                  "value": "{{code_challenge}}"
-                },
-                {
-                  "key": "code_challenge_method",
-                  "value": "S256"
-                }
-              ]
-            },
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "response": [],
-          "protocolProfileBehavior": {
-            "followRedirects": false
-          }
-        },
-        {
-          "name": "Trocar código por tokens",
+          "name": "Entrar",
           "event": [
             {
               "listen": "test",
@@ -385,8 +139,7 @@
                   "const tokens = pm.response.json();",
                   "pm.environment.set(\"identity_token\", tokens.access_token);",
                   "pm.environment.set(\"refresh_token\", tokens.refresh_token);",
-                  "pm.environment.set(\"id_token\", tokens.id_token);",
-                  "[\"code\", \"code_verifier\", \"code_challenge\", \"csrf\"].forEach(name => pm.environment.unset(name));"
+                  "pm.environment.unset(\"workspace_token\");"
                 ]
               }
             }
@@ -409,22 +162,17 @@
               "urlencoded": [
                 {
                   "key": "grant_type",
-                  "value": "authorization_code",
+                  "value": "urn:switchboard:params:oauth:grant-type:password",
                   "type": "text"
                 },
                 {
-                  "key": "code",
-                  "value": "{{code}}",
+                  "key": "username",
+                  "value": "{{username}}",
                   "type": "text"
                 },
                 {
-                  "key": "redirect_uri",
-                  "value": "http://app.switchboard.io/callback",
-                  "type": "text"
-                },
-                {
-                  "key": "code_verifier",
-                  "value": "{{code_verifier}}",
+                  "key": "password",
+                  "value": "{{password}}",
                   "type": "text"
                 }
               ]
@@ -1731,7 +1479,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"responde 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                  "pm.test(\"responde 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "[\"identity_token\", \"refresh_token\", \"workspace_token\", \"application_token\"].forEach(name => pm.environment.unset(name));"
                 ]
               }
             }
@@ -1776,17 +1525,63 @@
             }
           },
           "response": []
-        },
+        }
+      ]
+    },
+    {
+      "name": "9. Dashboard (BFF)",
+      "item": [
         {
-          "name": "Encerrar sessão",
+          "name": "Entrar no dashboard",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"responde 302\", () => pm.expect(pm.response.code).to.be.oneOf([302]));",
-                  "[\"identity_token\", \"refresh_token\", \"id_token\", \"workspace_token\", \"application_token\"].forEach(name => pm.environment.unset(name));"
+                  "pm.test(\"responde 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{bff_url}}/auth/login",
+              "host": [
+                "{{bff_url}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Ver sessão",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.environment.set(\"csrf_token\", pm.response.json().csrfToken);"
                 ]
               }
             }
@@ -1795,37 +1590,58 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/connect/logout?id_token_hint={{id_token}}&client_id=bff-dashboard&post_logout_redirect_uri=http://app.switchboard.io/",
+              "raw": "{{bff_url}}/api/session",
               "host": [
-                "{{base_url}}"
+                "{{bff_url}}"
               ],
               "path": [
-                "connect",
-                "logout"
-              ],
-              "query": [
-                {
-                  "key": "id_token_hint",
-                  "value": "{{id_token}}"
-                },
-                {
-                  "key": "client_id",
-                  "value": "bff-dashboard"
-                },
-                {
-                  "key": "post_logout_redirect_uri",
-                  "value": "http://app.switchboard.io/"
-                }
+                "api",
+                "session"
               ]
             },
             "auth": {
               "type": "noauth"
             }
           },
-          "response": [],
-          "protocolProfileBehavior": {
-            "followRedirects": false
-          }
+          "response": []
+        },
+        {
+          "name": "Sair do dashboard",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 204\", () => pm.expect(pm.response.code).to.be.oneOf([204]));",
+                  "pm.environment.unset(\"csrf_token\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrf_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{bff_url}}/auth/logout",
+              "host": [
+                "{{bff_url}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": []
         }
       ]
     }

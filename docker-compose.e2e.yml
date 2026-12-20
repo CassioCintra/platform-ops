@@ -83,3 +83,15 @@ services:
     ports: ["127.0.0.1:8090:8090"]
     depends_on: {ms-auth: {condition: service_healthy}}
     healthcheck: {<<: *hc, test: ["CMD", "wget", "-qO-", "http://localhost:8090/actuator/health"]}
+  bff-dashboard:
+    image: switchboard/bff-dashboard:latest
+    build: ../bff-dashboard
+    environment:
+      PUBLIC_URL: http://localhost:8093
+      GATEWAY_URL: http://api-gateway:8090
+      REDIS_URL: redis://redis:6379
+      AUTH_CLIENT_SECRET: bff-dashboard-secret
+      SESSION_SECRET: ZGV2LXNlc3Npb24tc2VjcmV0LWZvci1sb2NhbC11c2U=
+    ports: ["127.0.0.1:8093:3000"]
+    depends_on: {api-gateway: {condition: service_healthy}}
+    healthcheck: {<<: *hc, test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]}

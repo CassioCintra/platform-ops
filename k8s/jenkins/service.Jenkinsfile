@@ -12,13 +12,13 @@ pipeline {
         stage('Build') {
             agent {
                 kubernetes {
-                    yaml '''
+                    yaml """
                         spec:
                           automountServiceAccountToken: false
                           enableServiceLinks: false
                           containers:
-                            - name: jdk
-                              image: eclipse-temurin:25-jdk-noble
+                            - name: toolchain
+                              image: ${toolchainImage}
                               command: [sleep, infinity]
                               env:
                                 - {name: DOCKER_HOST, value: "unix:///docker/docker.sock"}
@@ -47,7 +47,7 @@ pipeline {
                               persistentVolumeClaim: {claimName: build-docker}
                             - name: maven
                               persistentVolumeClaim: {claimName: build-maven}
-                    '''
+                    """
                 }
             }
             stages {
@@ -75,10 +75,10 @@ pipeline {
                 stage('Test') {
                     when { expression { image && pending } }
                     steps {
-                        container('jdk') { sh './mvnw -B -ntp verify' }
+                        container('toolchain') { sh testCommand }
                     }
                     post {
-                        always { junit 'target/surefire-reports/*.xml' }
+                        always { junit testReport }
                     }
                 }
                 stage('Image') {

@@ -81,11 +81,11 @@ KEEP=1 ./scripts/e2e/run.sh     # deixa os serviços no ar no final
 docker compose -f docker-compose.e2e.yml down -v
 ```
 
-Faz o build dos seis serviços com o código local e verifica login, workspaces, convites, papéis,
+Faz o build dos sete serviços com o código local e verifica login, workspaces, convites, papéis,
 flags no Consul e auditoria. Cada execução começa com bancos vazios. Se algo falhar, os serviços
 ficam no ar para investigação.
 
-Só o `api-gateway` e o `bff-dashboard` ficam acessíveis de fora, em `http://localhost:8090` e `http://localhost:8093`. O teste acessa o Consul, os
+Só o `api-gateway`, o `bff-dashboard` e o `front-dashboard` ficam acessíveis de fora, em `http://localhost:8090`, `http://localhost:8093` e `http://localhost:8096`. O teste acessa o Consul, os
 e-mails (Mailpit) e as rotas internas pelos endereços da rede do Docker, o que exige Linux.
 
 ### Desenvolvimento
@@ -118,7 +118,8 @@ Requer `k3d`, `kubectl` e `openssl`.
 | | dev | prod |
 |---|---|---|
 | Gateway | `http://localhost:8092` | `http://localhost:8090` |
-| Dashboard (BFF) | `http://localhost:8095` | `http://localhost:8093` |
+| Dashboard | `http://localhost:8098` | `http://localhost:8096` |
+| BFF do dashboard | `http://localhost:8095` | `http://localhost:8093` |
 | Microsserviços e gateway | `switchboard-dev` | `switchboard` |
 | Postgres, Kafka, Redis, Consul e Mailpit | `switchboard-dev-infra` | `switchboard-infra` |
 
@@ -142,6 +143,7 @@ Cada ambiente tem os próprios dados, senhas e chave de assinatura. Eles não t�
 - **Logs:** abra o Freelens e escolha o cluster `k3d-switchboard` e o namespace. No terminal: `kubectl -n switchboard-dev logs -f deployment/ms-auth`.
 - **E-mails e Consul:** `kubectl -n switchboard-dev-infra port-forward svc/mailpit 8025` ou `svc/consul 8500`.
 - **Rede:** a infraestrutura só aceita conexões dos serviços do mesmo ambiente. Os serviços continuam usando nomes curtos (`kafka`, `postgres`), resolvidos pelo `dnsConfig` de cada overlay.
+- **Front:** só alcança o BFF, por regra de rede. O navegador usa só o endereço do front, que repassa `/api` e `/auth`.
 - **BFF:** só alcança o gateway e o Redis, por regra de rede. Trocar o Secret `bff-dashboard` encerra as sessões abertas.
 - **Senhas e chave de assinatura:** geradas na criação e guardadas nos Secrets `switchboard`, `ms-auth-signing-key` e `bff-dashboard`. Não ficam em arquivo nem no git.
 - **Versões:** a imagem leva o commit do serviço, com `-dirty` quando há mudanças sem commit.
@@ -171,7 +173,7 @@ Sem commits desses tipos, não faz nada; se a versão da `main` já foi publicad
 - **Tokens dos releases:** rode `credentials.sh` no seu terminal; ele reinicia o Jenkins. Repita ao recriar o cluster ou quando um token vencer.
 - **Configuração:** jobs, pipeline e plugins ficam em `k8s/jenkins` e `docker/jenkins`. Mude os arquivos e rode `jenkins.sh` de novo; o que for mudado pela tela se perde.
 - **Builds:** um por vez, em um pod com Docker próprio. Esse pod é privilegiado, então só constrói as branches `development` e `main`, nunca PRs de forks.
-- **Variáveis:** se o repositório do serviço tiver `k8s/common.env` (e, se algo mudar entre os ambientes, `k8s/<ambiente>.env`), o Jenkins cria com eles um ConfigMap da versão e troca a imagem e as variáveis juntas. A volta automática restaura as duas. Hoje, o `bff-dashboard` e o `ms-auth` usam esse formato.
+- **Variáveis:** se o repositório do serviço tiver `k8s/common.env` (valores iguais em todos os ambientes), `k8s/<ambiente>.env` ou os dois, o Jenkins cria com eles um ConfigMap da versão e troca a imagem e as variáveis juntas. A volta automática restaura as duas. Hoje, o `bff-dashboard`, o `front-dashboard` e o `ms-auth` usam esse formato.
 - **Manifestos:** o resto do que está em `k8s/` aqui é aplicado com `apply.sh`.
 
 ## Postman

@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: front-dashboard
+spec:
+  type: LoadBalancer
+  selector: {app: front-dashboard}
+  ports: [{port: 8096, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: front-dashboard
+  labels: {component: microservice, runtime: node}
+spec:
+  selector: {matchLabels: {app: front-dashboard}}
+  template:
+    metadata: {labels: {app: front-dashboard}}
+    spec:
+      containers:
+        - name: app
+          image: switchboard-registry:5000/front-dashboard:unset
+          ports: [{name: http, containerPort: 8080}]
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          envFrom:
+            - configMapRef: {name: front-dashboard-unset}

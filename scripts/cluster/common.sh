@@ -1,6 +1,6 @@
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 CLUSTER=switchboard
-REPOSITORIES="ms-auth ms-workspace-management ms-feature-flags-management ms-audit api-gateway bff-dashboard"
+REPOSITORIES="ms-auth ms-workspace-management ms-feature-flags-management ms-audit api-gateway bff-dashboard front-dashboard"
 ENVIRONMENT=${ENVIRONMENT:-dev}
 case "$ENVIRONMENT" in
     dev) NAMESPACE=switchboard-dev GATEWAY_PORT=8092 BFF_PORT=8095 ;;
@@ -48,12 +48,12 @@ create_secrets() { # create_secrets <namespace>
 
 create_variables() { # create_variables <namespace> <ambiente> <serviço> <nome>
     kube -n "$1" get configmap "$4" >/dev/null 2>&1 && return
-    directory="$ROOT/../$3/k8s"
-    if [ -f "$directory/$2.env" ]; then
-        kube -n "$1" create configmap "$4" --from-env-file="$directory/common.env" --from-env-file="$directory/$2.env"
-    else
-        kube -n "$1" create configmap "$4" --from-env-file="$directory/common.env"
-    fi
+    directory="$ROOT/../$3/k8s" environment=$2
+    set -- -n "$1" create configmap "$4"
+    for name in common "$environment"; do
+        [ ! -f "$directory/$name.env" ] || set -- "$@" --from-env-file="$directory/$name.env"
+    done
+    kube "$@"
 }
 
 apply_manifests() { # apply_manifests <overlay> <namespace> <images>

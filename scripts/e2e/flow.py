@@ -538,6 +538,22 @@ def test_dashboard_workspace():
           wait_for(lambda: bob.call("GET", f"{url}/flags")[0] == 403, timeout=70))
 
 
+def test_dashboard_registration():
+    dave = Dashboard()
+    person = {"username": "dave", "email": "dave@example.com", "password": PASSWORD, "fullName": "Dave Test"}
+    check_status("cadastro pelo dashboard", 201, dave.call("POST", "/auth/register", person))
+    check_status("cadastro não abre a sessão", 401, dave.session())
+    check_status("cadastrado entra no dashboard", 200, dave.login("dave"))
+    repeated = check_status("nome de usuário repetido dá 409", 409,
+                            dave.call("POST", "/auth/register", {**person, "email": "other@example.com"}))
+    check("cadastro repetido mostra o motivo", repeated["detail"] == "The username is already in use.", repeated)
+    check_status("e-mail repetido dá 409", 409, dave.call("POST", "/auth/register", {**person, "username": "other"}))
+    erin = {**person, "username": "erin", "email": "erin@example.com"}
+    with ThreadPoolExecutor(5) as pool:
+        statuses = sorted(pool.map(lambda _: Dashboard().call("POST", "/auth/register", erin)[0], range(5)))
+    check("cadastros iguais ao mesmo tempo criam uma pessoa só", statuses == [201, 409, 409, 409, 409], statuses)
+
+
 def test_registration_rate_limit(attempts=80):
     with ThreadPoolExecutor(20) as pool:
         statuses = list(pool.map(
@@ -571,6 +587,7 @@ def main():
     test_dashboard_sessions()
     test_dashboard_workspace()
     test_dashboard()
+    test_dashboard_registration()
     test_registration_rate_limit()
 
     print(f"\n{results.count(True)} ok, {results.count(False)} falhas")

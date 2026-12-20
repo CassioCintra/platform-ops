@@ -34,11 +34,8 @@ services:
   ms-auth:
     image: switchboard/ms-auth:latest
     build: ../ms-auth
-    environment:
-      JAVA_TOOL_OPTIONS: -Xmx256m
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ms_auth
-      AUTH_ISSUER_URI: http://ms-auth:9000
-      WORKSPACE_MANAGEMENT_URL: http://ms-workspace-management:8082/users/v1
+    env_file: [../ms-auth/k8s/common.env]
+    environment: {JAVA_TOOL_OPTIONS: -Xmx256m, AUTH_SIGNING_KEY: ""}
     depends_on: {postgres: {condition: service_healthy}}
     healthcheck: {<<: *hc, test: ["CMD", "wget", "-qO-", "http://localhost:9000/actuator/health"]}
   ms-workspace-management:

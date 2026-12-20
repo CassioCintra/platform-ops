@@ -1532,6 +1532,48 @@
       "name": "9. Dashboard (BFF)",
       "item": [
         {
+          "name": "Cadastrar no dashboard",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"responde 201 ou 409\", () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{bff_url}}/auth/register",
+              "host": [
+                "{{bff_url}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"email\": \"{{username}}@example.com\",\n  \"password\": \"{{password}}\",\n  \"fullName\": \"{{username}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Cria o usuário do ambiente pelo BFF, sem abrir a sessão. Responde 409 se ele já existir."
+          },
+          "response": []
+        },
+        {
           "name": "Entrar no dashboard",
           "event": [
             {

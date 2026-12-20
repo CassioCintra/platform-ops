@@ -454,10 +454,74 @@ def test_dashboard():
             check(f"BFF não alcança {address}", not environment.bff_reaches(f"http://{address}/"))
 
 
+def test_dashboard_workspace():
+    ana, bob, carol = Dashboard(), Dashboard(), Dashboard()
+    for browser, username in ((ana, "ana"), (bob, "bob"), (carol, "carol")):
+        browser.login(username)
+
+    workspace = check_status("dashboard cria workspace", 201, ana.change(
+        "POST", "/api/workspaces", {"name": "Gamma", "slug": "gamma"}))["id"]
+    url = f"/api/workspaces/{workspace}"
+    check_status("dashboard registra o acesso", 204, ana.change("POST", f"{url}/access"))
+    check("dashboard abre o último workspace usado", ana.call("GET", "/api/workspaces")[1][0]["id"] == workspace)
+    check_status("dashboard recusa quem não é membro", 403, carol.call("GET", f"{url}/flags"))
+
+    invite = check_status("dashboard convida", 201, ana.change(
+        "POST", f"{url}/invites", {"email": "bob@example.com", "role": "VIEWER"}))
+    check("dashboard lista o convite",
+          [item["id"] for item in ana.call("GET", f"{url}/invites")[1]] == [invite["id"]])
+    token = environment.sql(WORKSPACE_DB, f"SELECT token FROM invites WHERE id = '{invite['id']}'")
+    info = check_status("convite aparece sem login", 200, Dashboard().call("GET", f"/api/invites/{token}"))
+    check("convite mostra o workspace", info["workspaceName"] == "Gamma", info)
+    check_status("convidado aceita pelo dashboard", 204, bob.change("POST", f"/api/invites/{token}/accept"))
+    check("dashboard lista os membros",
+          {member["userId"] for member in ana.call("GET", f"{url}/members")[1]} == {"ana", "bob"})
+
+    flag = {"flagName": "gamma-flag", "serviceName": "checkout"}
+    check_status("VIEWER não cria flag pelo dashboard", 403, bob.change("POST", f"{url}/flags", flag))
+    check_status("ADMIN cria flag pelo dashboard", 201, ana.change("POST", f"{url}/flags", flag))
+    check_status("flag repetida dá 409 pelo dashboard", 409, ana.change("POST", f"{url}/flags", flag))
+    states = check_status("dashboard liga só em dev", 200, ana.change(
+        "PUT", f"{url}/flags/gamma-flag/environments/dev", {"enabled": True}))["environments"]
+    check("os outros ambientes continuam desligados",
+          [name for name, enabled in states.items() if enabled] == ["dev"], states)
+    check_status("dashboard altera os dados da flag", 200, ana.change("PATCH", f"{url}/flags/gamma-flag", {"owner": "ana"}))
+    check("VIEWER vê a flag pelo dashboard",
+          [item["owner"] for item in bob.call("GET", f"{url}/flags?env=dev&q=gamma")[1]] == ["ana"])
+
+    application = check_status("dashboard cria aplicação", 201, ana.change(
+        "POST", f"{url}/applications", {"name": "Checkout"}))
+    check("secret criado no dashboard funciona",
+          request_application_token(application["clientId"], application["clientSecret"])[0] == 200)
+    renewed = check_status("dashboard gera secret novo", 200, ana.change(
+        "POST", f"{url}/applications/{application['id']}/secret"))
+    check("secret novo é diferente", renewed["clientSecret"] != application["clientSecret"])
+    check_status("dashboard revoga aplicação", 204, ana.change("DELETE", f"{url}/applications/{application['id']}"))
+
+    def audited():
+        return [event["action"] for event in ana.call("GET", f"{url}/audit-events?source=FLAG_EVENT")[1]["content"]]
+
+    check("auditoria no dashboard mostra o mais recente primeiro",
+          wait_for(lambda: audited() == ["UPDATED", "ENABLED", "CREATED"]), audited())
+    event = ana.call("GET", f"{url}/audit-events?size=1")[1]["content"][0]
+    check_status("dashboard abre um evento", 200, ana.call("GET", f"{url}/audit-events/{event['id']}"))
+
+    check_status("dashboard muda o papel", 204, ana.change("PATCH", f"{url}/members/bob/role", {"role": "EDITOR"}))
+    second = {"flagName": "bob-flag", "serviceName": "checkout"}
+    check("papel novo vale em até 1 minuto",
+          wait_for(lambda: bob.change("POST", f"{url}/flags", second)[0] == 201, timeout=70))
+    check_status("dashboard apaga flag", 204, ana.change("DELETE", f"{url}/flags/bob-flag"))
+    check_status("último ADMIN não sai pelo dashboard", 409, ana.change("DELETE", f"{url}/members/ana"))
+    check_status("dashboard remove membro", 204, ana.change("DELETE", f"{url}/members/bob"))
+    check_status("removido não vê mais os membros", 403, bob.call("GET", f"{url}/members"))
+    check("removido perde as flags em até 1 minuto",
+          wait_for(lambda: bob.call("GET", f"{url}/flags")[0] == 403, timeout=70))
+
+
 def test_registration_rate_limit(attempts=80):
     with ThreadPoolExecutor(20) as pool:
         statuses = list(pool.map(
-            lambda attempt: call("POST", f"{GATEWAY}/auth/register", body={}, headers={
+            lambda attempt: call("POST", f"{GATEWAY}/auth/register", headers={
                 "Authorization": f"Basic {attempt}", "X-Forwarded-For": f"203.0.113.{attempt}"})[0],
             range(attempts)))
     check("excesso de cadastros recebe 429, mesmo com endereço falso", 429 in statuses, statuses)
@@ -484,6 +548,7 @@ def main():
     test_network(ana_session)
     test_logout(UserSession("ana"))
     test_login_page_is_gone()
+    test_dashboard_workspace()
     test_dashboard()
     test_registration_rate_limit()
 

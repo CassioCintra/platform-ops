@@ -49,6 +49,7 @@ class Compose:
 class Cluster:
     SERVICE_PORTS = {"api-gateway": 8091}
     INFRASTRUCTURE = {"postgres", "kafka", "redis", "consul", "mailpit"}
+    STATEFUL = {"postgres", "kafka", "consul"}
 
     def __init__(self, namespace):
         self.namespace = namespace
@@ -62,6 +63,9 @@ class Cluster:
 
     def _kubectl_for(self, service):
         return self._kubectl(f"{self.namespace}-infra") if service in self.INFRASTRUCTURE else self.kubectl
+
+    def _workload(self, service):
+        return f"{'statefulset' if service in self.STATEFUL else 'deployment'}/{service}"
 
     def _close_forwards(self):
         for process, _, _ in self.forwards.values():
@@ -81,12 +85,12 @@ class Cluster:
         return base64.b64decode(run(*self.kubectl, "get", "secret", "switchboard", "-o", f"jsonpath={{.data.{name}}}")).decode()
 
     def stop(self, service):
-        run(*self.kubectl, "scale", f"deployment/{service}", "--replicas=0")
-        run(*self.kubectl, "wait", "--for=delete", "pod", "-l", f"app={service}", "--timeout=60s")
+        run(*self._kubectl_for(service), "scale", self._workload(service), "--replicas=0")
+        run(*self._kubectl_for(service), "wait", "--for=delete", "pod", "-l", f"app={service}", "--timeout=60s")
 
     def resume(self, service):
-        run(*self.kubectl, "scale", f"deployment/{service}", "--replicas=1")
-        run(*self.kubectl, "rollout", "status", f"deployment/{service}", "--timeout=180s")
+        run(*self._kubectl_for(service), "scale", self._workload(service), "--replicas=1")
+        run(*self._kubectl_for(service), "rollout", "status", self._workload(service), "--timeout=180s")
         if service in self.forwards:
             process, port, local_port = self.forwards[service]
             process.terminate()

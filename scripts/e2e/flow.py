@@ -1,5 +1,6 @@
 import re
 import sys
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 from client import (CONSUL, GATEWAY, HOME, MAILPIT, MS_AUTH, PASSWORD, WORKSPACE_SERVICE,
@@ -324,6 +325,22 @@ def test_audit(ana_session, beta):
         event["action"] == "REVOKED" and event["resourceId"] == "carol@example.com" and event["actorId"] == "ana"
         for event in events(ana, "source=USER_INVITED&action=REVOKED"))))
     check("auditoria registra as flags", wait_for(lambda: recorded_events("FLAG_EVENT") >= 2))
+
+    def flag_history():
+        return Counter((event["action"], event["payload"].get("environment"))
+                       for event in events(ana, "source=FLAG_EVENT&resourceId=new-checkout&size=50"))
+
+    expected_history = Counter([
+        ("CREATED", None),
+        ("ENABLED", "dev"), ("ENABLED", "staging"), ("ENABLED", "prod"),
+        ("DISABLED", "prod"),
+        ("DISABLED", "dev"), ("DISABLED", "staging"),
+        ("ENABLED", "dev"),
+    ])
+    check("auditoria mostra cada ambiente ligado e desligado, uma vez",
+          wait_for(lambda: flag_history() == expected_history), flag_history())
+    check("eventos de flag trazem o correlator", all(
+        event["correlator"] for event in events(ana, "source=FLAG_EVENT&size=50")))
 
     check("auditoria do outro workspace mostra a flag dele",
           wait_for(lambda: "beta-flag" in {event["resourceId"] for event in events(other_workspace)}))

@@ -90,9 +90,10 @@ class UserSession:
 
 
 class Dashboard:
-    def __init__(self):
+    def __init__(self, user_agent="e2e"):
         cookies = urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
         self.browser = urllib.request.build_opener(cookies)
+        self.browser.addheaders = [("User-Agent", user_agent)]
 
     def call(self, method, path, body=None, headers=None):
         return call(method, f"{DASHBOARD}{path}", body=body, headers=headers, opener=self.browser)

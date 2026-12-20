@@ -454,6 +454,26 @@ def test_dashboard():
             check(f"BFF não alcança {address}", not environment.bff_reaches(f"http://{address}/"))
 
 
+def test_dashboard_sessions():
+    computer = Dashboard("Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0")
+    phone, tablet, stranger = Dashboard(), Dashboard(), Dashboard()
+    for browser, username in ((computer, "ana"), (phone, "ana"), (tablet, "ana"), (stranger, "bob")):
+        browser.login(username)
+
+    sessions = check_status("dashboard lista as sessões", 200, computer.call("GET", "/api/sessions"))
+    check("a sessão atual vem primeiro, com o dispositivo",
+          [(item["current"], item["browser"], item["system"]) for item in sessions]
+          == [(True, "Firefox", "Linux"), (False, None, None), (False, None, None)], sessions)
+    chosen = sessions[1]["id"]
+    check_status("sessão de outra pessoa não é encerrada", 404, stranger.change("DELETE", f"/api/sessions/{chosen}"))
+    check_status("dashboard encerra uma sessão", 204, computer.change("DELETE", f"/api/sessions/{chosen}"))
+    check("só a sessão escolhida termina",
+          sorted(browser.session()[0] for browser in (phone, tablet)) == [200, 401])
+    check_status("dashboard encerra as outras sessões", 204, computer.change("DELETE", "/api/sessions/others"))
+    statuses = [browser.session()[0] for browser in (computer, phone, tablet, stranger)]
+    check("ficam a sessão atual e as de outras pessoas", statuses == [200, 401, 401, 200], statuses)
+
+
 def test_dashboard_workspace():
     ana, bob, carol = Dashboard(), Dashboard(), Dashboard()
     for browser, username in ((ana, "ana"), (bob, "bob"), (carol, "carol")):
@@ -548,6 +568,7 @@ def main():
     test_network(ana_session)
     test_logout(UserSession("ana"))
     test_login_page_is_gone()
+    test_dashboard_sessions()
     test_dashboard_workspace()
     test_dashboard()
     test_registration_rate_limit()

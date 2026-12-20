@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: switchboard-infra
+resources: [../../../base/infrastructure]
+patches:
+  - target: {kind: NetworkPolicy, name: services-only}
+    patch: |-
+      - op: replace
+        path: /spec/ingress/0/from/0/namespaceSelector/matchLabels/kubernetes.io~1metadata.name
+        value: switchboard
+  - target: {kind: StatefulSet|Job, name: consul|consul-setup}
+    patch: |-
+      - {op: add, path: /spec/template/spec/dnsConfig, value: {searches: [switchboard.svc.cluster.local]}}

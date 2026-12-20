@@ -1,0 +1,58 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: jenkins
+  namespace: jenkins
+spec:
+  selector: {app: jenkins}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: jenkins
+  namespace: jenkins
+spec:
+  serviceName: jenkins
+  selector: {matchLabels: {app: jenkins}}
+  template:
+    metadata: {labels: {app: jenkins}}
+    spec:
+      serviceAccountName: jenkins
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000}
+      containers:
+        - name: jenkins
+          image: switchboard-registry:5000/jenkins:unset
+          env:
+            - {name: JAVA_OPTS, value: "-Xmx768m -Djenkins.install.runSetupWizard=false"}
+            - {name: CASC_JENKINS_CONFIG, value: /config/jenkins-config.yaml}
+            - name: ADMIN_PASSWORD
+              valueFrom: {secretKeyRef: {name: jenkins, key: ADMIN_PASSWORD}}
+          envFrom:
+            - secretRef: {name: release-tokens, optional: true}
+          ports: [{name: http, containerPort: 8080}]
+          resources:
+            requests: {cpu: 100m, memory: 768Mi}
+            limits: {memory: 1536Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          startupProbe:
+            httpGet: {path: /login, port: http}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /login, port: http}
+            timeoutSeconds: 3
+          volumeMounts:
+            - {name: home, mountPath: /var/jenkins_home}
+            - {name: config, mountPath: /config}
+      volumes:
+        - name: config
+          configMap: {name: jenkins-config}
+  volumeClaimTemplates:
+    - metadata: {name: home}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 5Gi}}

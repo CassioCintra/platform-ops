@@ -9,6 +9,8 @@ kubeAPI:
 ports:
   - port: 127.0.0.1:8090:8090
     nodeFilters: [loadbalancer]
+  - port: 127.0.0.1:8092:8092
+    nodeFilters: [loadbalancer]
 registries:
   create:
     name: switchboard-registry

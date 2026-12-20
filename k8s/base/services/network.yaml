@@ -1,0 +1,32 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: same-namespace-only
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{podSelector: {}}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: consul-to-ms-auth
+spec:
+  podSelector: {matchLabels: {app: ms-auth}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: unset}}
+          podSelector: {matchExpressions: [{key: app, operator: In, values: [consul, consul-setup]}]}
+      ports: [{port: 9000}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: public-gateway
+spec:
+  podSelector: {matchLabels: {app: api-gateway}}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{port: 8090}]

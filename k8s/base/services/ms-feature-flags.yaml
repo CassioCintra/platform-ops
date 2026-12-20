@@ -22,11 +22,8 @@ spec:
           ports: [{name: http, containerPort: 8081}]
           readinessProbe:
             httpGet: {path: /feature-flag/v1/actuator/health, port: http}
+          envFrom:
+            - configMapRef: {name: ms-feature-flags-management-unset}
           env:
-            - {name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://postgres:5432/ms_feature_flags_management"}
-            - {name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI, value: "http://ms-auth:9000"}
-            - {name: SPRING_KAFKA_BOOTSTRAPSERVERS, value: "kafka:9092"}
-            - {name: CONSUL_URL, value: "http://consul:8500"}
-            - {name: SPRING_DOCKER_COMPOSE_ENABLED, value: "false"}
             - name: CONSUL_CLIENT_SECRET
               valueFrom: {secretKeyRef: {name: switchboard, key: MS_FEATURE_FLAGS_MANAGEMENT_CLIENT_SECRET}}

@@ -22,11 +22,9 @@ spec:
           ports: [{name: http, containerPort: 9000}]
           readinessProbe:
             httpGet: {path: /actuator/health, port: http}
+          envFrom:
+            - configMapRef: {name: ms-auth-unset}
           env:
-            - {name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://postgres:5432/ms_auth"}
-            - {name: AUTH_ISSUER_URI, value: "http://ms-auth:9000"}
-            - {name: AUTH_SIGNING_KEY, value: /secrets/signing-key/key.pem}
-            - {name: WORKSPACE_MANAGEMENT_URL, value: "http://ms-workspace-management:8082/users/v1"}
             - name: ORDER_SERVICE_CLIENT_SECRET
               valueFrom: {secretKeyRef: {name: switchboard, key: ORDER_SERVICE_CLIENT_SECRET}}
             - name: MS_WORKSPACE_MANAGEMENT_CLIENT_SECRET

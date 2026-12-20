@@ -48,8 +48,12 @@ create_secrets() { # create_secrets <namespace>
 
 create_variables() { # create_variables <namespace> <ambiente> <serviço> <nome>
     kube -n "$1" get configmap "$4" >/dev/null 2>&1 && return
-    kube -n "$1" create configmap "$4" \
-        --from-env-file="$ROOT/../$3/k8s/common.env" --from-env-file="$ROOT/../$3/k8s/$2.env"
+    directory="$ROOT/../$3/k8s"
+    if [ -f "$directory/$2.env" ]; then
+        kube -n "$1" create configmap "$4" --from-env-file="$directory/common.env" --from-env-file="$directory/$2.env"
+    else
+        kube -n "$1" create configmap "$4" --from-env-file="$directory/common.env"
+    fi
 }
 
 apply_manifests() { # apply_manifests <overlay> <namespace> <images>

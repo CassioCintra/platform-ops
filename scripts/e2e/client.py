@@ -103,6 +103,10 @@ class Dashboard:
     def session(self):
         return self.call("GET", "/api/session")
 
+    def change(self, method, path, body=None):
+        csrf_token = self.session()[1]["csrfToken"]
+        return self.call(method, path, body, {"X-CSRF-Token": csrf_token})
+
     def logout(self, csrf_token):
         return self.call("POST", "/auth/logout", headers={"X-CSRF-Token": csrf_token})
 

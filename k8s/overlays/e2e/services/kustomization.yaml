@@ -22,3 +22,6 @@ patches:
   - target: {kind: Service, name: bff-dashboard}
     patch: |-
       - {op: replace, path: /spec/ports/0/port, value: 8094}
+  - target: {kind: Service, name: front-dashboard}
+    patch: |-
+      - {op: replace, path: /spec/ports/0/port, value: 8097}

@@ -3,7 +3,7 @@ import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
-from client import (CONSUL, GATEWAY, MAILPIT, MS_AUTH, PASSWORD, WORKSPACE_SERVICE,
+from client import (CONSUL, FRONT, GATEWAY, MAILPIT, MS_AUTH, PASSWORD, WORKSPACE_SERVICE,
                     Dashboard, UserSession, application_token, call, claims, consul_login, environment,
                     paused, request_application_token, wait_for)
 
@@ -409,7 +409,8 @@ def test_kafka_outage(ana_session, beta):
 
 def test_network(ana_session):
     published = environment.published_services()
-    check("só o gateway e o BFF têm porta aberta", published == ["api-gateway", "bff-dashboard"], published)
+    check("só o gateway, o BFF e o front têm porta aberta",
+          published == ["api-gateway", "bff-dashboard", "front-dashboard"], published)
     ana = ana_session.identity
     closed = ["/auth/admin/clients", "/auth/users", "/internal/applications", "/oauth2/introspect", "/dashboard/test",
               "/login", "/default-ui.css", "/oauth2/authorize", "/connect/logout"]
@@ -538,6 +539,20 @@ def test_dashboard_workspace():
           wait_for(lambda: bob.call("GET", f"{url}/flags")[0] == 403, timeout=70))
 
 
+def test_front():
+    page = check_status("front entrega as telas em qualquer endereço", 200, call("GET", f"{FRONT}/login"))
+    check("a tela é a do dashboard", 'id="root"' in page, page)
+    browser = Dashboard(address=FRONT, origin=environment.PUBLIC_URL)
+    check_status("login pelo front", 200, browser.login("ana"))
+    session = check_status("sessão pelo front", 200, browser.session())
+    check_status("logout pelo front", 204, browser.logout(session["csrfToken"]))
+    check_status("front recusa login vindo de outro site", 403,
+                 Dashboard(address=FRONT, origin="http://evil.example").login("ana"))
+    if environment.ISOLATES_BFF:
+        check("front alcança o BFF", environment.front_reaches("bff-dashboard:8094/health"))
+        check("front não alcança o gateway", not environment.front_reaches("api-gateway:8091/actuator/health"))
+
+
 def test_dashboard_registration():
     dave = Dashboard()
     person = {"username": "dave", "email": "dave@example.com", "password": PASSWORD, "fullName": "Dave Test"}
@@ -587,6 +602,7 @@ def main():
     test_dashboard_sessions()
     test_dashboard_workspace()
     test_dashboard()
+    test_front()
     test_dashboard_registration()
     test_registration_rate_limit()
 

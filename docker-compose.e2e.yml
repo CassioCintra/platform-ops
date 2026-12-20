@@ -90,3 +90,10 @@ services:
     ports: ["127.0.0.1:8093:3000"]
     depends_on: {api-gateway: {condition: service_healthy}}
     healthcheck: {<<: *hc, test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]}
+  front-dashboard:
+    image: switchboard/front-dashboard:latest
+    build: ../front-dashboard
+    environment: {BFF_URL: "http://bff-dashboard:3000"}
+    ports: ["127.0.0.1:8096:8080"]
+    depends_on: {bff-dashboard: {condition: service_healthy}}
+    healthcheck: {<<: *hc, test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]}

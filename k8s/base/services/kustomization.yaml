@@ -8,6 +8,7 @@ resources:
   - ms-audit.yaml
   - api-gateway.yaml
   - bff-dashboard.yaml
+  - front-dashboard.yaml
 patches:
   - target: {kind: Deployment}
     patch: |-

@@ -12,6 +12,7 @@ import environments
 environment = environments.current()
 GATEWAY = environment.address("api-gateway", 8090)
 DASHBOARD = environment.address("bff-dashboard", 3000)
+FRONT = environment.address("front-dashboard", 8080)
 MS_AUTH = environment.address("ms-auth", 9000)
 WORKSPACE_SERVICE = environment.address("ms-workspace-management", 8082) + "/users/v1"
 CONSUL = environment.address("consul", 8500) + "/v1"
@@ -90,13 +91,14 @@ class UserSession:
 
 
 class Dashboard:
-    def __init__(self, user_agent="e2e"):
+    def __init__(self, user_agent="e2e", address=DASHBOARD, origin=None):
+        self.address = address
         cookies = urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
         self.browser = urllib.request.build_opener(cookies)
-        self.browser.addheaders = [("User-Agent", user_agent)]
+        self.browser.addheaders = [("User-Agent", user_agent)] + ([("Origin", origin)] if origin else [])
 
     def call(self, method, path, body=None, headers=None):
-        return call(method, f"{DASHBOARD}{path}", body=body, headers=headers, opener=self.browser)
+        return call(method, f"{self.address}{path}", body=body, headers=headers, opener=self.browser)
 
     def login(self, username, password=PASSWORD):
         return self.call("POST", "/auth/login", {"username": username, "password": password})

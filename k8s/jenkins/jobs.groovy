@@ -15,6 +15,7 @@ def services = [
     'ms-audit': [deployment: 'ms-audit', toolchain: java],
     'api-gateway': [deployment: 'api-gateway', toolchain: java],
     'bff-dashboard': [deployment: 'bff-dashboard', toolchain: node],
+    'front-dashboard': [deployment: 'front-dashboard', toolchain: node],
 ]
 
 def pipeline = new File('/config/service.Jenkinsfile').text

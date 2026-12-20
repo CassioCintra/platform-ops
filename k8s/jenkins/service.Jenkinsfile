@@ -148,8 +148,10 @@ pipeline {
                 container('kubectl') {
                     sh """
                         if [ -d k8s ]; then
-                            set -- --from-env-file=k8s/common.env
-                            [ ! -f k8s/${targetEnvironment}.env ] || set -- "\$@" --from-env-file=k8s/${targetEnvironment}.env
+                            set --
+                            for name in common ${targetEnvironment}; do
+                                [ ! -f k8s/\$name.env ] || set -- "\$@" --from-env-file=k8s/\$name.env
+                            done
                             kubectl -n ${namespace} get configmap ${variables} >/dev/null 2>&1 || \\
                                 kubectl -n ${namespace} create configmap ${variables} "\$@"
                             kubectl -n ${namespace} patch deployment ${deployment} -p '{"spec": {"template": {"spec": {"containers": [

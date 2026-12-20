@@ -1,10 +1,10 @@
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 CLUSTER=switchboard
-REPOSITORIES="ms-auth ms-workspace-management ms-feature-flags-management ms-audit api-gateway"
+REPOSITORIES="ms-auth ms-workspace-management ms-feature-flags-management ms-audit api-gateway bff-dashboard"
 ENVIRONMENT=${ENVIRONMENT:-dev}
 case "$ENVIRONMENT" in
-    dev) NAMESPACE=switchboard-dev GATEWAY_PORT=8092 ;;
-    prod) NAMESPACE=switchboard GATEWAY_PORT=8090 ;;
+    dev) NAMESPACE=switchboard-dev GATEWAY_PORT=8092 BFF_PORT=8095 ;;
+    prod) NAMESPACE=switchboard GATEWAY_PORT=8090 BFF_PORT=8093 ;;
     *) echo "Ambiente inválido: $ENVIRONMENT. Use dev ou prod." >&2; exit 1 ;;
 esac
 
@@ -39,6 +39,10 @@ create_secrets() { # create_secrets <namespace>
     if ! kube -n "$1" get secret ms-auth-signing-key >/dev/null 2>&1; then
         openssl genpkey -quiet -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
             | kube -n "$1" create secret generic ms-auth-signing-key --from-file=key.pem=/dev/stdin
+    fi
+    if ! kube -n "$1" get secret bff-dashboard >/dev/null 2>&1; then
+        echo "SESSION_SECRET=$(openssl rand -base64 32)" \
+            | kube -n "$1" create secret generic bff-dashboard --from-env-file=/dev/stdin
     fi
 }
 

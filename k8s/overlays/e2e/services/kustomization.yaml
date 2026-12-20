@@ -14,3 +14,19 @@ patches:
   - target: {kind: Service, name: api-gateway}
     patch: |-
       - {op: replace, path: /spec/ports/0/port, value: 8091}
+  - target: {kind: NetworkPolicy, name: bff-to-gateway-and-redis}
+    patch: |-
+      - op: replace
+        path: /spec/egress/0/to/0/namespaceSelector/matchLabels/kubernetes.io~1metadata.name
+        value: switchboard-e2e-infra
+  - target: {kind: Service, name: bff-dashboard}
+    patch: |-
+      - {op: replace, path: /spec/ports/0/port, value: 8094}
+  - target: {kind: Deployment, name: bff-dashboard}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/env/0/value
+        value: http://localhost:8094
+      - op: replace
+        path: /spec/template/spec/containers/0/env/1/value
+        value: http://api-gateway:8091

@@ -1,34 +1,25 @@
 import base64
-import hashlib
 import http.cookiejar
 import json
-import re
-import secrets
 import time
 import urllib.error
 import urllib.request
 from contextlib import contextmanager
-from urllib.parse import parse_qs, urlencode, urljoin, urlparse
+from urllib.parse import urlencode
 
 import environments
 
 environment = environments.current()
 GATEWAY = environment.address("api-gateway", 8090)
+DASHBOARD = environment.address("bff-dashboard", 3000)
 MS_AUTH = environment.address("ms-auth", 9000)
 WORKSPACE_SERVICE = environment.address("ms-workspace-management", 8082) + "/users/v1"
 CONSUL = environment.address("consul", 8500) + "/v1"
 MAILPIT = environment.address("mailpit", 8025) + "/api/v1"
-CALLBACK = "http://app.switchboard.io/callback"
-HOME = "http://app.switchboard.io/"
 PASSWORD = "password-123"
 
 
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args):
-        return None
-
-
-def call(method, url, token=None, body=None, headers=None):
+def call(method, url, token=None, body=None, headers=None, opener=urllib.request.build_opener()):
     headers = dict(headers or {})
     data = None
     if token:
@@ -38,7 +29,7 @@ def call(method, url, token=None, body=None, headers=None):
         headers["Content-Type"] = "application/json"
     request = urllib.request.Request(url, data, headers, method=method)
     try:
-        response = urllib.request.urlopen(request, timeout=30)
+        response = opener.open(request, timeout=30)
     except urllib.error.HTTPError as error:
         response = error
     text = response.read().decode()
@@ -67,19 +58,13 @@ BFF = basic("bff-dashboard", environment.secret("BFF_DASHBOARD_CLIENT_SECRET"))
 
 class UserSession:
     def __init__(self, username):
-        cookies = urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
-        self.browser = urllib.request.build_opener(NoRedirect, cookies)
-        verifier = secrets.token_urlsafe(48)
-        code = self._authorization_code(username, verifier)
         tokens = auth_call("/oauth2/token", {
-            "grant_type": "authorization_code",
-            "code": code,
-            "redirect_uri": CALLBACK,
-            "code_verifier": verifier,
+            "grant_type": "urn:switchboard:params:oauth:grant-type:password",
+            "username": username,
+            "password": PASSWORD,
         }, BFF)[1]
         self.identity = tokens["access_token"]
         self.refresh_token = tokens["refresh_token"]
-        self.id_token = tokens["id_token"]
 
     def enter(self, workspace):
         return auth_call("/oauth2/token", {
@@ -98,50 +83,28 @@ class UserSession:
         if status == 200:
             self.identity = tokens["access_token"]
             self.refresh_token = tokens["refresh_token"]
-            self.id_token = tokens["id_token"]
         return status, tokens
 
     def logout(self):
-        auth_call("/oauth2/revoke", {"token": self.refresh_token}, BFF)
-        return self._visit(f"{GATEWAY}/connect/logout?" + urlencode({
-            "id_token_hint": self.id_token,
-            "client_id": "bff-dashboard",
-            "post_logout_redirect_uri": HOME,
-        }))[0]
+        return auth_call("/oauth2/revoke", {"token": self.refresh_token}, BFF)
 
-    def is_logged_in(self):
-        return self._authorize("any-verifier-with-at-least-forty-three-characters").startswith(CALLBACK)
 
-    def _visit(self, url, form=None):
-        data = urlencode(form).encode() if form else None
-        try:
-            response = self.browser.open(urllib.request.Request(url, data, {"Accept": "text/html"}), timeout=30)
-        except urllib.error.HTTPError as error:
-            response = error
-        location = response.headers.get("Location")
-        if location and not location.startswith(("/", GATEWAY, CALLBACK, HOME)):
-            raise AssertionError(f"redirecionou para fora do gateway: {location}")
-        return location, response.read().decode()
+class Dashboard:
+    def __init__(self):
+        cookies = urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
+        self.browser = urllib.request.build_opener(cookies)
 
-    def _authorize(self, verifier):
-        digest = hashlib.sha256(verifier.encode()).digest()
-        return self._visit(f"{GATEWAY}/oauth2/authorize?" + urlencode({
-            "response_type": "code",
-            "client_id": "bff-dashboard",
-            "redirect_uri": CALLBACK,
-            "scope": "openid profile email",
-            "code_challenge": base64.urlsafe_b64encode(digest).rstrip(b"=").decode(),
-            "code_challenge_method": "S256",
-        }))[0]
+    def call(self, method, path, body=None, headers=None):
+        return call(method, f"{DASHBOARD}{path}", body=body, headers=headers, opener=self.browser)
 
-    def _authorization_code(self, username, verifier):
-        self._authorize(verifier)
-        _, login_page = self._visit(f"{GATEWAY}/login")
-        csrf = re.search(r'name="_csrf"[^>]*value="([^"]+)"', login_page).group(1)
-        location, _ = self._visit(f"{GATEWAY}/login", {"username": username, "password": PASSWORD, "_csrf": csrf})
-        while location and not location.startswith(CALLBACK):
-            location, _ = self._visit(urljoin(GATEWAY, location))
-        return parse_qs(urlparse(location).query)["code"][0]
+    def login(self, username, password=PASSWORD):
+        return self.call("POST", "/auth/login", {"username": username, "password": password})
+
+    def session(self):
+        return self.call("GET", "/api/session")
+
+    def logout(self, csrf_token):
+        return self.call("POST", "/auth/logout", headers={"X-CSRF-Token": csrf_token})
 
 
 def claims(token):

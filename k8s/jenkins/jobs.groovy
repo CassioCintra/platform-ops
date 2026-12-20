@@ -1,15 +1,26 @@
-def deployments = [
-    'ms-auth': 'ms-auth',
-    'ms-workspace-management': 'ms-workspace-management',
-    'ms-feature-flags-management': 'ms-feature-flags',
-    'ms-audit': 'ms-audit',
-    'api-gateway': 'api-gateway',
+def java = [
+    image: 'eclipse-temurin:25-jdk-noble',
+    test: './mvnw -B -ntp verify',
+    report: 'target/surefire-reports/*.xml',
+]
+def node = [
+    image: 'node:26-slim',
+    test: 'npm ci --ignore-scripts --no-audit --no-fund && CI=true npm run verify',
+    report: 'reports/junit.xml',
+]
+def services = [
+    'ms-auth': [deployment: 'ms-auth', toolchain: java],
+    'ms-workspace-management': [deployment: 'ms-workspace-management', toolchain: java],
+    'ms-feature-flags-management': [deployment: 'ms-feature-flags', toolchain: java],
+    'ms-audit': [deployment: 'ms-audit', toolchain: java],
+    'api-gateway': [deployment: 'api-gateway', toolchain: java],
+    'bff-dashboard': [deployment: 'bff-dashboard', toolchain: node],
 ]
 
 def pipeline = new File('/config/service.Jenkinsfile').text
 def nextVersionScript = new File('/config/next-version.sh').bytes.encodeBase64().toString()
 
-deployments.each { service, deployment ->
+services.each { service, settings ->
     pipelineJob("${service}-dev") {
         description("Testa, constrói e publica a branch development do ${service} em dev")
         logRotator { numToKeep(20) }
@@ -21,7 +32,10 @@ deployments.each { service, deployment ->
             cps {
                 script("""\
                     def service = '${service}'
-                    def deployment = '${deployment}'
+                    def deployment = '${settings.deployment}'
+                    def toolchainImage = '${settings.toolchain.image}'
+                    def testCommand = '${settings.toolchain.test}'
+                    def testReport = '${settings.toolchain.report}'
                     def branch = 'development'
                     def namespace = 'switchboard-dev'
                     def release = false
@@ -42,7 +56,10 @@ deployments.each { service, deployment ->
             cps {
                 script("""\
                     def service = '${service}'
-                    def deployment = '${deployment}'
+                    def deployment = '${settings.deployment}'
+                    def toolchainImage = '${settings.toolchain.image}'
+                    def testCommand = '${settings.toolchain.test}'
+                    def testReport = '${settings.toolchain.report}'
                     def branch = 'main'
                     def namespace = 'switchboard'
                     def release = true

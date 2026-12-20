@@ -3,8 +3,8 @@ import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
-from client import (CONSUL, GATEWAY, HOME, MAILPIT, MS_AUTH, PASSWORD, WORKSPACE_SERVICE,
-                    UserSession, application_token, call, claims, consul_login, environment,
+from client import (CONSUL, GATEWAY, MAILPIT, MS_AUTH, PASSWORD, WORKSPACE_SERVICE,
+                    Dashboard, UserSession, application_token, call, claims, consul_login, environment,
                     paused, request_application_token, wait_for)
 
 ACME = "7a1c0e2e-4d5b-4c8e-9f10-2b3c4d5e6f70"
@@ -251,9 +251,7 @@ def test_removed_member(ana_session, bob_session):
 
 
 def test_logout(session):
-    check("antes do logout a sessão está aberta", session.is_logged_in())
-    check("logout volta para o início", session.logout() == HOME)
-    check("logout encerra a sessão", not session.is_logged_in())
+    check_status("logout revoga a renovação", 200, session.logout())
     check_status("logout impede a renovação", 400, session.refresh())
     check_status("logout impede a troca", 400, session.enter(ACME))
 
@@ -410,9 +408,11 @@ def test_kafka_outage(ana_session, beta):
 
 
 def test_network(ana_session):
-    check("só o gateway tem porta aberta", environment.published_services() == ["api-gateway"], environment.published_services())
+    published = environment.published_services()
+    check("só o gateway e o BFF têm porta aberta", published == ["api-gateway", "bff-dashboard"], published)
     ana = ana_session.identity
-    closed = ["/auth/admin/clients", "/auth/users", "/internal/applications", "/oauth2/introspect", "/dashboard/test"]
+    closed = ["/auth/admin/clients", "/auth/users", "/internal/applications", "/oauth2/introspect", "/dashboard/test",
+              "/login", "/default-ui.css", "/oauth2/authorize", "/connect/logout"]
     statuses = {path: call("GET", f"{GATEWAY}{path}", ana)[0] for path in closed}
     check("gateway não repassa rotas administrativas nem internas", set(statuses.values()) == {404}, statuses)
     check_status("administração de clients recusa senha pelo gateway", 401,
@@ -420,12 +420,47 @@ def test_network(ana_session):
     check_status("workspaces da pessoa exigem login", 401, call("GET", f"{GATEWAY}/me/workspaces"))
 
 
-def test_login_rate_limit(attempts=80):
+def test_login_page_is_gone():
+    html = {"Accept": "text/html"}
+    for path in ("/login", "/oauth2/authorize?client_id=bff-dashboard&response_type=code&redirect_uri=http://evil.example/",
+                 "/connect/logout"):
+        check_status(f"ms-auth recusa {path.split('?')[0]}", 401, call("GET", f"{MS_AUTH}{path}", headers=html))
+
+
+def test_dashboard():
+    browser, stranger = Dashboard(), Dashboard()
+    check_status("dashboard exige login", 401, browser.session())
+    check_status("senha errada no dashboard dá 401", 401, browser.login("ana", "errada"))
+    check("login no dashboard abre a sessão", check_status("login no dashboard", 200, browser.login("ana"))["user"]["id"] == "ana")
+    session = check_status("sessão do dashboard", 200, browser.session())
+    check("sessão não mostra tokens", set(session) == {"user", "csrfToken"}, session)
+    check_status("sessão não vale em outro navegador", 401, stranger.session())
+    check_status("logout sem CSRF é recusado", 403, browser.logout(""))
+    check_status("logout do dashboard", 204, browser.logout(session["csrfToken"]))
+    check_status("logout encerra a sessão do dashboard", 401, browser.session())
+
+    statuses = [stranger.login("carol", "errada")[0] for _ in range(5)]
+    check("cinco senhas erradas dão 401", statuses == [401] * 5, statuses)
+    check_status("depois disso a conta espera", 429, stranger.login("carol"))
+    check_status("a espera não afeta outra pessoa", 200, stranger.login("ana"))
+
+    with paused("ms-auth"):
+        check_status("sem ms-auth, o login dá 503", 503, browser.login("ana"))
+        check_status("sem ms-auth, a sessão aberta continua", 200, stranger.session())
+    if environment.ISOLATES_BFF:
+        check("BFF alcança o gateway", environment.bff_reaches())
+        for address in ("ms-auth:9000", "ms-workspace-management:8082", "ms-feature-flags:8081", "ms-audit:8084",
+                        "consul:8500"):
+            check(f"BFF não alcança {address}", not environment.bff_reaches(f"http://{address}/"))
+
+
+def test_registration_rate_limit(attempts=80):
     with ThreadPoolExecutor(20) as pool:
         statuses = list(pool.map(
-            lambda attempt: call("GET", f"{GATEWAY}/login", headers={"Authorization": f"Basic {attempt}"})[0],
+            lambda attempt: call("POST", f"{GATEWAY}/auth/register", body={}, headers={
+                "Authorization": f"Basic {attempt}", "X-Forwarded-For": f"203.0.113.{attempt}"})[0],
             range(attempts)))
-    check("excesso de acessos ao login recebe 429", 429 in statuses, statuses)
+    check("excesso de cadastros recebe 429, mesmo com endereço falso", 429 in statuses, statuses)
 
 
 def main():
@@ -448,7 +483,9 @@ def main():
     test_kafka_outage(ana_session, beta)
     test_network(ana_session)
     test_logout(UserSession("ana"))
-    test_login_rate_limit()
+    test_login_page_is_gone()
+    test_dashboard()
+    test_registration_rate_limit()
 
     print(f"\n{results.count(True)} ok, {results.count(False)} falhas")
     sys.exit(not all(results))

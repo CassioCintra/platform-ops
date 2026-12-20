@@ -11,6 +11,10 @@ ports:
     nodeFilters: [loadbalancer]
   - port: 127.0.0.1:8092:8092
     nodeFilters: [loadbalancer]
+  - port: 127.0.0.1:8093:8093
+    nodeFilters: [loadbalancer]
+  - port: 127.0.0.1:8095:8095
+    nodeFilters: [loadbalancer]
 registries:
   create:
     name: switchboard-registry

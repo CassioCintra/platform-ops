@@ -11,3 +11,8 @@ patches:
   - target: {kind: Deployment}
     patch: |-
       - {op: add, path: /spec/template/spec/dnsConfig, value: {searches: [switchboard-infra.svc.cluster.local]}}
+  - target: {kind: NetworkPolicy, name: bff-to-gateway-and-redis}
+    patch: |-
+      - op: replace
+        path: /spec/egress/0/to/0/namespaceSelector/matchLabels/kubernetes.io~1metadata.name
+        value: switchboard-infra

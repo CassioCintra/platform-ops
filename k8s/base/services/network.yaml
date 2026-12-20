@@ -30,3 +30,32 @@ spec:
   policyTypes: [Ingress]
   ingress:
     - ports: [{port: 8090}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: public-bff
+spec:
+  podSelector: {matchLabels: {app: bff-dashboard}}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{port: 3000}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: bff-to-gateway-and-redis
+spec:
+  podSelector: {matchLabels: {app: bff-dashboard}}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: unset}}
+          podSelector: {matchLabels: {app: redis}}
+      ports: [{port: 6379}]
+    - to: [{podSelector: {matchLabels: {app: api-gateway}}}]
+      ports: [{port: 8090}]
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]

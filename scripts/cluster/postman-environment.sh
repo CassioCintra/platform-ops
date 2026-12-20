@@ -5,7 +5,7 @@ OUTPUT=${OUTPUT:-$ROOT/postman/$ENVIRONMENT.postman_environment.json}
 
 umask 077
 SECRET=$(kube -n "$NAMESPACE" get secret switchboard -o jsonpath='{.data.BFF_DASHBOARD_CLIENT_SECRET}' | base64 -d) \
-USERNAME=${1:-} USER_PASSWORD=${2:-} ENVIRONMENT=$ENVIRONMENT GATEWAY_PORT=$GATEWAY_PORT python3 - > "$OUTPUT" <<'PYTHON'
+USERNAME=${1:-} USER_PASSWORD=${2:-} ENVIRONMENT=$ENVIRONMENT GATEWAY_PORT=$GATEWAY_PORT BFF_PORT=$BFF_PORT python3 - > "$OUTPUT" <<'PYTHON'
 import json, os
 
 def variable(key, value="", kind="default"):
@@ -17,6 +17,7 @@ print(json.dumps({
     "_postman_variable_scope": "environment",
     "values": [
         variable("base_url", f"http://localhost:{os.environ['GATEWAY_PORT']}"),
+        variable("bff_url", f"http://localhost:{os.environ['BFF_PORT']}"),
         variable("username", os.environ["USERNAME"]),
         variable("password", os.environ["USER_PASSWORD"], "secret"),
         variable("bff_client_secret", os.environ["SECRET"], "secret"),

@@ -290,15 +290,34 @@ def test_flags(ana_session, bob_session, other_workspace):
     check_status("pessoa sem workspace no token recebe 403", 403, call("GET", flags_url, ana_session.identity))
 
 
-def test_audit(ana):
+def test_audit(ana_session, beta):
+    audit_url = f"{GATEWAY}/audit/events"
+    ana = ana_session.workspace_token(ACME)
+    other_workspace = ana_session.workspace_token(beta)
+
+    def events(token, query="size=50"):
+        return call("GET", f"{audit_url}?{query}", token)[1]["content"]
+
     def recorded_events(source):
-        return len(call("GET", f"{GATEWAY}/audit/events?source={source}&size=50", ana)[1]["content"])
+        return len(events(ana, f"source={source}&size=50"))
 
     check("auditoria registra os convites", wait_for(lambda: recorded_events("USER_INVITED") >= 3))
     check("auditoria registra quem revogou o convite", wait_for(lambda: any(
         event["action"] == "REVOKED" and event["resourceId"] == "carol@example.com" and event["actorId"] == "ana"
-        for event in call("GET", f"{GATEWAY}/audit/events?source=USER_INVITED&action=REVOKED", ana)[1]["content"])))
+        for event in events(ana, "source=USER_INVITED&action=REVOKED"))))
     check("auditoria registra as flags", wait_for(lambda: recorded_events("FLAG_EVENT") >= 2))
+
+    check("auditoria do outro workspace mostra a flag dele",
+          wait_for(lambda: "beta-flag" in {event["resourceId"] for event in events(other_workspace)}))
+    acme_ids = {event["id"] for event in events(ana)}
+    beta_ids = {event["id"] for event in events(other_workspace)}
+    check("auditoria não mistura workspaces", acme_ids and beta_ids and not acme_ids & beta_ids)
+    event_id = next(iter(acme_ids))
+    check_status("evento do próprio workspace é encontrado", 200, call("GET", f"{audit_url}/{event_id}", ana))
+    check_status("evento de outro workspace não é encontrado", 404, call("GET", f"{audit_url}/{event_id}", other_workspace))
+    check_status("auditoria recusa pessoa sem workspace no token", 403, call("GET", audit_url, ana_session.identity))
+    application = application_token("order-service", environment.secret("ORDER_SERVICE_CLIENT_SECRET"), "flags:read")
+    check_status("auditoria recusa aplicação", 403, call("GET", audit_url, application))
 
 
 def test_network(ana_session):
@@ -336,7 +355,7 @@ def main():
     test_flags(ana_session, bob_session, beta)
     test_applications(ana_session, bob_session, beta)
     test_removed_member(ana_session, bob_session)
-    test_audit(ana_session.identity)
+    test_audit(ana_session, beta)
     test_network(ana_session)
     test_logout(UserSession("ana"))
     test_login_rate_limit()

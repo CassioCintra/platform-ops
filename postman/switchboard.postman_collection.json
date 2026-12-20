@@ -1576,7 +1576,17 @@
           },
           "response": []
         }
-      ]
+      ],
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{workspace_token}}",
+            "type": "string"
+          }
+        ]
+      }
     },
     {
       "name": "7. Recusas esperadas",

@@ -1011,29 +1011,31 @@
             }
           ],
           "request": {
-            "method": "PATCH",
+            "method": "PUT",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/flags/flags/{{flag_name}}",
+              "raw": "{{base_url}}/flags/flags/{{flag_name}}/environments/dev",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "flags",
                 "flags",
-                "{{flag_name}}"
+                "{{flag_name}}",
+                "environments",
+                "dev"
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"enabled\": true,\n  \"environments\": {\n    \"dev\": true,\n    \"staging\": false,\n    \"prod\": false\n  }\n}",
+              "raw": "{\n  \"enabled\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "description": "`enabled` é a chave geral: sem ela, o ambiente não conta. `environments` substitui a lista inteira, então envie todos."
+            "description": "Muda só o ambiente da URL. Se a chave geral estiver desligada, ela liga junto, e os outros ambientes continuam desligados."
           },
           "response": []
         },

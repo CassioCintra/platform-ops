@@ -282,6 +282,24 @@ def test_flags(ana_session, bob_session, other_workspace):
     check_status("EDITOR liga flag", 200, call("PATCH", f"{flags_url}/new-checkout", editor, {"enabled": True}))
     check("flag chega ligada ao Consul",
           wait_for(lambda: flag_in_consul() == (200, {"enabled": True})), flag_in_consul())
+
+    def set_environment(environment, enabled, token=editor):
+        return call("PUT", f"{flags_url}/new-checkout/environments/{environment}", token, {"enabled": enabled})
+
+    def states_in_consul():
+        return {environment: flag_in_consul(environment=environment)[1].get("enabled")
+                for environment in ("dev", "staging", "prod")}
+
+    check_status("EDITOR desliga a flag só em prod", 200, set_environment("prod", False))
+    check("os outros ambientes continuam ligados", wait_for(
+        lambda: states_in_consul() == {"dev": True, "staging": True, "prod": False}), states_in_consul())
+    call("PATCH", f"{flags_url}/new-checkout", editor, {"enabled": False})
+    check_status("EDITOR liga em dev com a chave geral desligada", 200, set_environment("dev", True))
+    check("só dev fica ligado", wait_for(
+        lambda: states_in_consul() == {"dev": True, "staging": False, "prod": False}), states_in_consul())
+    check_status("ambiente desconhecido não é encontrado", 404, set_environment("prd", True))
+    check_status("VIEWER não liga ambiente", 403, set_environment("prod", True, viewer))
+    check_status("aplicação não liga ambiente", 403, set_environment("prod", True, application))
     check_status("aplicação não lê outro workspace", 403, flag_in_consul(workspace=other_workspace))
     check_status("aplicação não apaga flag", 403, call("DELETE", f"{flags_url}/new-checkout", application))
     check_status("VIEWER não altera flag", 403, call("PATCH", f"{flags_url}/new-checkout", viewer, {"enabled": False}))

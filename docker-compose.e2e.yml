@@ -86,20 +86,10 @@ services:
   bff-dashboard:
     image: switchboard/bff-dashboard:latest
     build: ../bff-dashboard
+    env_file: [../bff-dashboard/k8s/common.env, ../bff-dashboard/k8s/prod.env]
     environment:
-      PUBLIC_URL: http://localhost:8093
-      GATEWAY_URL: http://api-gateway:8090
-      REDIS_URL: redis://redis:6379
       AUTH_CLIENT_SECRET: bff-dashboard-secret
       SESSION_SECRET: ZGV2LXNlc3Npb24tc2VjcmV0LWZvci1sb2NhbC11c2U=
-      PORT: "3000"
-      TRUSTED_PROXIES: ""
-      AUTH_ISSUER_URI: "http://ms-auth:9000"
-      AUTH_CLIENT_ID: "bff-dashboard"
-      SESSION_IDLE_SECONDS: "1800"
-      SESSION_LIFETIME_SECONDS: "43200"
-      LOGIN_MAXIMUM_FAILURES: "5"
-      LOGIN_BLOCK_SECONDS: "60"
     ports: ["127.0.0.1:8093:3000"]
     depends_on: {api-gateway: {condition: service_healthy}}
     healthcheck: {<<: *hc, test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]}

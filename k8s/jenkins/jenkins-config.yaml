@@ -17,6 +17,20 @@ jenkins:
         jenkinsUrl: http://jenkins:8080
         webSocket: true
         containerCapStr: "1"
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - usernamePassword:
+              scope: GLOBAL
+              id: docker-hub
+              username: cassiocintra
+              password: "${DOCKER_HUB_TOKEN:-}"
+          - usernamePassword:
+              scope: GLOBAL
+              id: github
+              username: x-access-token
+              password: "${GITHUB_TOKEN:-}"
 unclassified:
   location:
     url: http://localhost:8085/

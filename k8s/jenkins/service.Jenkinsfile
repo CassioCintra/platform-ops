@@ -1,4 +1,6 @@
 def image = ''
+def version = ''
+def pending = true
 
 pipeline {
     agent none
@@ -52,9 +54,18 @@ pipeline {
                 stage('Checkout') {
                     steps {
                         script {
-                            def source = git(url: "https://github.com/CassioCintra/${service}.git", branch: 'development')
-                            image = "switchboard-registry:5000/${service}:${source.GIT_COMMIT.take(7)}"
-                            currentBuild.description = source.GIT_COMMIT.take(7)
+                            def source = git(url: "https://github.com/CassioCintra/${service}.git", branch: branch)
+                            if (release) {
+                                writeFile(file: "${env.WORKSPACE_TMP}/next-version.sh", text: nextVersionScript, encoding: 'Base64')
+                                def answer = sh(script: 'sh "$WORKSPACE_TMP/next-version.sh"', returnStdout: true).trim().tokenize(' ')
+                                pending = answer[0] == 'new'
+                                version = answer[1] ?: ''
+                                image = version ? "cassiocintra/${service}:${version}" : ''
+                                currentBuild.description = version ?: 'Sem mudanças para publicar'
+                            } else {
+                                image = "switchboard-registry:5000/${service}:${source.GIT_COMMIT.take(7)}"
+                                currentBuild.description = source.GIT_COMMIT.take(7)
+                            }
                         }
                         container('docker') {
                             sh 'timeout 60 sh -c "until docker info >/dev/null 2>&1; do sleep 1; done"'
@@ -62,6 +73,7 @@ pipeline {
                     }
                 }
                 stage('Test') {
+                    when { expression { image && pending } }
                     steps {
                         container('jdk') { sh './mvnw -B -ntp verify' }
                     }
@@ -70,17 +82,49 @@ pipeline {
                     }
                 }
                 stage('Image') {
+                    when { expression { image && pending } }
                     steps {
                         container('docker') {
                             sh "docker build -t ${image} ."
-                            sh "docker push ${image}"
-                            sh "docker image rm ${image}"
+                            script {
+                                if (release) {
+                                    withCredentials([usernamePassword(credentialsId: 'docker-hub', usernameVariable: 'DOCKER_HUB_USER', passwordVariable: 'DOCKER_HUB_TOKEN')]) {
+                                        sh 'set +x; printf %s "$DOCKER_HUB_TOKEN" | docker login -u "$DOCKER_HUB_USER" --password-stdin'
+                                        sh "docker push ${image}"
+                                    }
+                                } else {
+                                    sh "docker push ${image}"
+                                }
+                            }
+                        }
+                    }
+                    post {
+                        always {
+                            container('docker') {
+                                sh "docker logout; docker image rm ${image} || true"
+                            }
+                        }
+                    }
+                }
+                stage('Tag') {
+                    when { expression { release && image && pending } }
+                    steps {
+                        withCredentials([usernamePassword(credentialsId: 'github', usernameVariable: 'GITHUB_USER', passwordVariable: 'GITHUB_TOKEN')]) {
+                            sh "git tag v${version}"
+                            sh """
+                                git -c credential.helper='!f() { echo username=\$GITHUB_USER; echo password=\$GITHUB_TOKEN; }; f' \
+                                    push origin v${version}
+                            """
                         }
                     }
                 }
             }
         }
         stage('Deploy') {
+            when {
+                beforeAgent true
+                expression { image }
+            }
             agent {
                 kubernetes {
                     yaml '''
@@ -98,10 +142,10 @@ pipeline {
             steps {
                 container('kubectl') {
                     sh """
-                        kubectl -n switchboard-dev set image deployment/${deployment} app=${image}
-                        if ! kubectl -n switchboard-dev rollout status deployment/${deployment} --timeout=300s; then
-                            kubectl -n switchboard-dev rollout undo deployment/${deployment}
-                            kubectl -n switchboard-dev rollout status deployment/${deployment} --timeout=300s
+                        kubectl -n ${namespace} set image deployment/${deployment} app=${image}
+                        if ! kubectl -n ${namespace} rollout status deployment/${deployment} --timeout=300s; then
+                            kubectl -n ${namespace} rollout undo deployment/${deployment}
+                            kubectl -n ${namespace} rollout status deployment/${deployment} --timeout=300s
                             exit 1
                         fi
                     """

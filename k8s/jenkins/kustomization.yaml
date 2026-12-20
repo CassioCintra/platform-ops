@@ -8,4 +8,4 @@ resources:
 configMapGenerator:
   - name: jenkins-config
     namespace: jenkins
-    files: [jenkins-config.yaml, jobs.groovy, dev.Jenkinsfile]
+    files: [jenkins-config.yaml, jobs.groovy, service.Jenkinsfile, next-version.sh]

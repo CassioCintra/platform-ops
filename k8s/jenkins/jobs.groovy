@@ -6,6 +6,9 @@ def deployments = [
     'api-gateway': 'api-gateway',
 ]
 
+def pipeline = new File('/config/service.Jenkinsfile').text
+def nextVersionScript = new File('/config/next-version.sh').bytes.encodeBase64().toString()
+
 deployments.each { service, deployment ->
     pipelineJob("${service}-dev") {
         description("Testa, constrói e publica a branch development do ${service} em dev")
@@ -16,8 +19,32 @@ deployments.each { service, deployment ->
         }
         definition {
             cps {
-                script("def service = '${service}'\ndef deployment = '${deployment}'\n" +
-                    new File('/config/dev.Jenkinsfile').text)
+                script("""\
+                    def service = '${service}'
+                    def deployment = '${deployment}'
+                    def branch = 'development'
+                    def namespace = 'switchboard-dev'
+                    def release = false
+                    def nextVersionScript = ''
+                """.stripIndent() + pipeline)
+                sandbox()
+            }
+        }
+    }
+    pipelineJob("${service}-release") {
+        description("Testa a main do ${service}, publica a versão no Docker Hub, cria a tag e atualiza prod")
+        logRotator { numToKeep(20) }
+        properties { disableConcurrentBuilds() }
+        definition {
+            cps {
+                script("""\
+                    def service = '${service}'
+                    def deployment = '${deployment}'
+                    def branch = 'main'
+                    def namespace = 'switchboard'
+                    def release = true
+                    def nextVersionScript = '${nextVersionScript}'
+                """.stripIndent() + pipeline)
                 sandbox()
             }
         }

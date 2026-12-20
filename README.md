@@ -130,6 +130,7 @@ Cada ambiente tem os próprios dados, senhas e chave de assinatura. Eles não t�
 | `./scripts/cluster/deploy.sh ms-auth` | Constrói e publica um serviço; sem argumentos, publica todos |
 | `./scripts/cluster/apply.sh` | Reaplica os manifestos com as imagens que já estão rodando |
 | `./scripts/cluster/jenkins.sh` | Instala ou atualiza o Jenkins |
+| `./scripts/cluster/credentials.sh` | Pede os tokens do Docker Hub e do GitHub e os guarda para os releases |
 | `./scripts/cluster/e2e.sh` | Teste ponta a ponta em uma cópia temporária (`KEEP=1` a mantém) |
 | `k3d cluster stop switchboard` / `start` | Desliga e liga, mantendo os dados |
 | `./scripts/cluster/delete.sh` | Apaga o cluster e os dados, com confirmação |
@@ -160,8 +161,14 @@ Abra `http://localhost:8085` com o usuário `admin`. Cada serviço tem um job `<
 `development` no GitHub a cada 2 minutos. Um push roda os testes, constrói a imagem e publica em dev; se o pod novo
 não ficar pronto em 5 minutos, a versão anterior volta.
 
+O job `<serviço>-release` publica a `main` em prod e, por enquanto, é iniciado à mão. Ele calcula a versão pelos commits
+desde a última tag (`fix` e `perf` sobem o patch, `feat` o minor, `!` o major; em `0.x`, `!` sobe só o minor), roda os
+testes, publica `cassiocintra/<serviço>:<versão>` no Docker Hub, cria a tag `v<versão>` no GitHub e atualiza prod.
+Sem commits desses tipos, não faz nada; se a versão da `main` já foi publicada, só refaz o deploy.
+
+- **Tokens dos releases:** rode `credentials.sh` no seu terminal; ele reinicia o Jenkins. Repita ao recriar o cluster ou quando um token vencer.
 - **Configuração:** jobs, pipeline e plugins ficam em `k8s/jenkins` e `docker/jenkins`. Mude os arquivos e rode `jenkins.sh` de novo; o que for mudado pela tela se perde.
-- **Builds:** um por vez, em um pod com Docker próprio. Esse pod é privilegiado, então só constrói a branch `development`, nunca PRs de forks.
+- **Builds:** um por vez, em um pod com Docker próprio. Esse pod é privilegiado, então só constrói as branches `development` e `main`, nunca PRs de forks.
 - **Manifestos:** o Jenkins só troca a imagem dos serviços. Mudanças em `k8s/` são aplicadas com `apply.sh`.
 
 ## Postman
@@ -180,4 +187,4 @@ Gere o ambiente de novo sempre que recriar o cluster.
 
 ## Planejado
 
-Releases pelo Jenkins (tag, Docker Hub e deploy em prod a partir da `main`), e depois o BFF e o front do dashboard.
+Releases automáticos a cada merge na `main`, e depois o BFF e o front do dashboard.

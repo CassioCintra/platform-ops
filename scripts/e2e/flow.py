@@ -320,7 +320,28 @@ def test_audit(ana_session, beta):
     def recorded_events(source):
         return len(events(ana, f"source={source}&size=50"))
 
-    check("auditoria registra os convites", wait_for(lambda: recorded_events("USER_INVITED") >= 3))
+    def actions(token, source):
+        return Counter(event["action"] for event in events(token, f"source={source}&size=50"))
+
+    expected_invites = Counter({"INVITED": 3, "RESENT": 1, "ACCEPTED": 1, "REVOKED": 1})
+    check("auditoria registra cada convite uma vez",
+          wait_for(lambda: actions(ana, "USER_INVITED") == expected_invites), actions(ana, "USER_INVITED"))
+    accepted = events(ana, "source=USER_INVITED&action=ACCEPTED")[0]
+    check("auditoria registra quem aceitou o convite",
+          (accepted["actorId"], accepted["resourceId"]) == ("bob", "bob@example.com"), accepted)
+
+    expected_changes = Counter({"WORKSPACE_CREATED": 1, "APPLICATION_CREATED": 3,
+                                "APPLICATION_SECRET_RENEWED": 1, "APPLICATION_REVOKED": 1})
+    check("auditoria registra o workspace e as aplicações, sem o que falhou",
+          wait_for(lambda: actions(other_workspace, "WORKSPACE_EVENT") == expected_changes),
+          actions(other_workspace, "WORKSPACE_EVENT"))
+    check("secret da aplicação não aparece na auditoria",
+          "clientsecret" not in str(events(other_workspace, "source=WORKSPACE_EVENT")).lower())
+    check("auditoria registra o membro removido", wait_for(lambda: [
+        (event["actorId"], event["resourceId"]) for event in events(ana, "action=MEMBER_REMOVED")] == [("ana", "bob")]))
+    promoted = events(ana, "action=MEMBER_ROLE_CHANGED&sort=occurredAt,asc&size=1")[0]
+    check("auditoria mostra o papel anterior e o novo",
+          promoted["payload"]["details"] == {"previousRole": "VIEWER", "role": "EDITOR"}, promoted)
     check("auditoria registra quem revogou o convite", wait_for(lambda: any(
         event["action"] == "REVOKED" and event["resourceId"] == "carol@example.com" and event["actorId"] == "ana"
         for event in events(ana, "source=USER_INVITED&action=REVOKED"))))
@@ -353,6 +374,39 @@ def test_audit(ana_session, beta):
     check_status("auditoria recusa pessoa sem workspace no token", 403, call("GET", audit_url, ana_session.identity))
     application = application_token("order-service", environment.secret("ORDER_SERVICE_CLIENT_SECRET"), "flags:read")
     check_status("auditoria recusa aplicação", 403, call("GET", audit_url, application))
+
+
+def test_kafka_outage(ana_session, beta):
+    def ana():
+        return ana_session.workspace_token(beta)
+
+    def recorded(resource, action):
+        status, body = call("GET", f"{GATEWAY}/audit/events?resourceId={resource}&action={action}", ana())
+        return len(body["content"]) if status == 200 else None
+
+    with paused("kafka"):
+        check_status("sem Kafka, convidar funciona", 201, call(
+            "POST", f"{GATEWAY}/workspaces/{beta}/invites", ana_session.identity,
+            {"email": "carol@example.com", "role": "VIEWER"}))
+        check_status("sem Kafka, criar aplicação funciona", 201, call(
+            "POST", f"{GATEWAY}/workspaces/{beta}/applications", ana_session.identity, {"name": "Offline"}))
+        check_status("sem Kafka, ligar flag funciona", 200, call(
+            "PUT", f"{GATEWAY}/flags/flags/beta-flag/environments/dev", ana(), {"enabled": True}))
+        check("sem Kafka, nada chega à auditoria", recorded("carol@example.com", "INVITED") == 0)
+
+    def offline_applications():
+        status, body = call("GET", f"{GATEWAY}/audit/events?action=APPLICATION_CREATED&size=50", ana())
+        return [event for event in body["content"] if event["payload"]["details"]["name"] == "Offline"] if status == 200 else []
+
+    def recorded_once():
+        return (recorded("carol@example.com", "INVITED"), len(offline_applications()),
+                recorded("beta-flag", "ENABLED")) == (1, 1, 1)
+
+    check("com o Kafka de volta, cada evento aparece uma vez", wait_for(recorded_once, timeout=120))
+    marker = {"flagName": "after-outage", "serviceName": "checkout", "type": "BOOLEAN"}
+    call("POST", f"{GATEWAY}/flags/flags", ana(), marker)
+    wait_for(lambda: recorded("after-outage", "CREATED") == 1)
+    check("nada se repete depois", recorded_once())
 
 
 def test_network(ana_session):
@@ -391,6 +445,7 @@ def main():
     test_applications(ana_session, bob_session, beta)
     test_removed_member(ana_session, bob_session)
     test_audit(ana_session, beta)
+    test_kafka_outage(ana_session, beta)
     test_network(ana_session)
     test_logout(UserSession("ana"))
     test_login_rate_limit()

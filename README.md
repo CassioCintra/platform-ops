@@ -161,7 +161,7 @@ Abra `http://localhost:8085` com o usuário `admin`. Cada serviço tem um job `<
 `development` no GitHub a cada 2 minutos. Um push roda os testes, constrói a imagem e publica em dev; se o pod novo
 não ficar pronto em 5 minutos, a versão anterior volta.
 
-O job `<serviço>-release` publica a `main` em prod e, por enquanto, é iniciado à mão. Ele calcula a versão pelos commits
+O job `<serviço>-release` publica a `main` em prod a cada merge, com a mesma consulta de 2 minutos. Ele calcula a versão pelos commits
 desde a última tag (`fix` e `perf` sobem o patch, `feat` o minor, `!` o major; em `0.x`, `!` sobe só o minor), roda os
 testes, publica `cassiocintra/<serviço>:<versão>` no Docker Hub, cria a tag `v<versão>` no GitHub e atualiza prod.
 Sem commits desses tipos, não faz nada; se a versão da `main` já foi publicada, só refaz o deploy.
@@ -187,4 +187,4 @@ Gere o ambiente de novo sempre que recriar o cluster.
 
 ## Planejado
 
-Releases automáticos a cada merge na `main`, e depois o BFF e o front do dashboard.
+BFF e front do dashboard.

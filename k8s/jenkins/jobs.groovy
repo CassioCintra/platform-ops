@@ -34,7 +34,10 @@ deployments.each { service, deployment ->
     pipelineJob("${service}-release") {
         description("Testa a main do ${service}, publica a versão no Docker Hub, cria a tag e atualiza prod")
         logRotator { numToKeep(20) }
-        properties { disableConcurrentBuilds() }
+        properties {
+            disableConcurrentBuilds()
+            pipelineTriggers { triggers { pollSCM { scmpoll_spec('H/2 * * * *') } } }
+        }
         definition {
             cps {
                 script("""\

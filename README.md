@@ -26,6 +26,7 @@ platform-ops/
 ├── docker-compose.dev.yml        # Complemento que abre as portas para a sua máquina
 ├── docker/
 │   ├── consul/setup.sh            # Configura o ACL do Consul (idempotente)
+│   ├── jenkins/                   # Imagem do Jenkins com os plugins
 │   └── postgres/databases.sql     # Cria o banco de cada serviço
 ├── k8s/                           # Manifestos do cluster local
 ├── postman/                       # Collection das APIs, pelo gateway
@@ -111,7 +112,7 @@ então adicione `127.0.0.1 ms-auth kafka` ao `/etc/hosts`. As portas 8500 e 9000
 
 ## Cluster Kubernetes
 
-Um cluster local (k3d) com dois ambientes completos.
+Um cluster local (k3d) com dois ambientes completos e o Jenkins.
 Requer `k3d`, `kubectl` e `openssl`.
 
 | | dev | prod |
@@ -128,6 +129,7 @@ Cada ambiente tem os próprios dados, senhas e chave de assinatura. Eles não t�
 | `./scripts/cluster/create.sh` | Cria o cluster, gera as senhas e publica os serviços em dev e prod |
 | `./scripts/cluster/deploy.sh ms-auth` | Constrói e publica um serviço; sem argumentos, publica todos |
 | `./scripts/cluster/apply.sh` | Reaplica os manifestos com as imagens que já estão rodando |
+| `./scripts/cluster/jenkins.sh` | Instala ou atualiza o Jenkins |
 | `./scripts/cluster/e2e.sh` | Teste ponta a ponta em uma cópia temporária (`KEEP=1` a mantém) |
 | `k3d cluster stop switchboard` / `start` | Desliga e liga, mantendo os dados |
 | `./scripts/cluster/delete.sh` | Apaga o cluster e os dados, com confirmação |
@@ -146,6 +148,22 @@ Os manifestos ficam em `k8s/base`, separados em `infrastructure` e `services`; `
 
 > O gateway vê todas as conexões com o IP do balanceador do cluster, então o limite de tentativas de login é compartilhado.
 
+### Jenkins
+
+```bash
+./scripts/cluster/jenkins.sh
+kubectl -n jenkins port-forward svc/jenkins 8085:8080
+kubectl -n jenkins get secret jenkins -o jsonpath='{.data.ADMIN_PASSWORD}' | base64 -d
+```
+
+Abra `http://localhost:8085` com o usuário `admin`. Cada serviço tem um job `<serviço>-dev`, que consulta a branch
+`development` no GitHub a cada 2 minutos. Um push roda os testes, constrói a imagem e publica em dev; se o pod novo
+não ficar pronto em 5 minutos, a versão anterior volta.
+
+- **Configuração:** jobs, pipeline e plugins ficam em `k8s/jenkins` e `docker/jenkins`. Mude os arquivos e rode `jenkins.sh` de novo; o que for mudado pela tela se perde.
+- **Builds:** um por vez, em um pod com Docker próprio. Esse pod é privilegiado, então só constrói a branch `development`, nunca PRs de forks.
+- **Manifestos:** o Jenkins só troca a imagem dos serviços. Mudanças em `k8s/` são aplicadas com `apply.sh`.
+
 ## Postman
 
 ```bash
@@ -162,4 +180,4 @@ Gere o ambiente de novo sempre que recriar o cluster.
 
 ## Planejado
 
-Jenkins no cluster, e depois o BFF e o front do dashboard.
+Releases pelo Jenkins (tag, Docker Hub e deploy em prod a partir da `main`), e depois o BFF e o front do dashboard.

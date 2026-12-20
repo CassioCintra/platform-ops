@@ -1,0 +1,24 @@
+jenkins:
+  systemMessage: "Switchboard"
+  numExecutors: 0
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: admin
+          password: ${ADMIN_PASSWORD}
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+  clouds:
+    - kubernetes:
+        name: cluster
+        namespace: jenkins
+        jenkinsUrl: http://jenkins:8080
+        webSocket: true
+        containerCapStr: "1"
+unclassified:
+  location:
+    url: http://localhost:8085/
+jobs:
+  - file: /config/jobs.groovy

@@ -18,7 +18,8 @@ def services = [
     'front-dashboard': [deployment: 'front-dashboard', toolchain: node],
 ]
 
-def pipeline = new File('/config/service.Jenkinsfile').text
+def deployScript = new File('/config/deploy-service.sh').bytes.encodeBase64().toString()
+def pipeline = "def deployScript = '${deployScript}'\n" + new File('/config/service.Jenkinsfile').text
 def nextVersionScript = new File('/config/next-version.sh').bytes.encodeBase64().toString()
 
 services.each { service, settings ->
@@ -68,6 +69,26 @@ services.each { service, settings ->
                 """.stripIndent() + pipeline)
                 sandbox()
             }
+        }
+    }
+}
+
+def deployments = services.collect { service, settings -> "'${service}': '${settings.deployment}'" }.join(', ')
+pipelineJob('deploy') {
+    description('Leva para prod uma versão já publicada de um serviço, com as variáveis da main. Sem versão, reaplica a que está rodando com as variáveis atuais da main.')
+    logRotator { numToKeep(50) }
+    parameters {
+        choiceParam('SERVICE', services.keySet() as List, 'Serviço')
+        stringParam('VERSION', '', 'Versão publicada, por exemplo 0.4.0. Vazio: a que está rodando.')
+    }
+    properties { disableConcurrentBuilds() }
+    definition {
+        cps {
+            script("""\
+                def deployments = [${deployments}]
+                def deployScript = '${deployScript}'
+            """.stripIndent() + new File('/config/deploy.Jenkinsfile').text)
+            sandbox()
         }
     }
 }

@@ -133,7 +133,7 @@ Cada ambiente tem os próprios dados, senhas e chave de assinatura. Eles não t�
 |---|---|
 | `./scripts/cluster/create.sh` | Cria o cluster, gera as senhas e publica os serviços em dev e prod |
 | `./scripts/cluster/deploy.sh ms-auth` | Constrói e publica um serviço; sem argumentos, publica todos |
-| `./scripts/cluster/apply.sh` | Reaplica os manifestos com as imagens que já estão rodando |
+| `./scripts/cluster/apply.sh` | Reaplica os manifestos com as imagens que já estão rodando e as variáveis da `main` (ou da `development`, em dev) |
 | `./scripts/cluster/jenkins.sh` | Instala ou atualiza o Jenkins |
 | `./scripts/cluster/observability.sh` | Instala ou atualiza o Grafana e o Loki |
 | `./scripts/cluster/open-jenkins-grafana.sh` | Mostra as senhas do Jenkins e do Grafana e abre os dois no navegador, até o Ctrl+C |
@@ -179,7 +179,8 @@ Sem commits desses tipos, não faz nada; se a versão da `main` já foi publicad
 - **Tokens dos releases:** rode `credentials.sh` no seu terminal; ele reinicia o Jenkins. Repita ao recriar o cluster ou quando um token vencer.
 - **Configuração:** jobs, pipeline e plugins ficam em `k8s/jenkins` e `docker/jenkins`. Mude os arquivos e rode `jenkins.sh` de novo; o que for mudado pela tela se perde.
 - **Builds:** um por vez, em um pod com Docker próprio. Esse pod é privilegiado, então só constrói as branches `development` e `main`, nunca PRs de forks.
-- **Variáveis:** se o repositório do serviço tiver `k8s/common.env` (valores iguais em todos os ambientes), `k8s/<ambiente>.env` ou os dois, o Jenkins cria com eles um ConfigMap da versão e troca a imagem e as variáveis juntas. A volta automática restaura as duas. Hoje, o `bff-dashboard`, o `front-dashboard`, o `ms-auth` e o `ms-feature-flags-management` usam esse formato.
+- **Variáveis:** se o repositório do serviço tiver `k8s/common.env` (valores iguais em todos os ambientes), `k8s/<ambiente>.env` ou os dois, todo deploy cria com eles um ConfigMap `<serviço>-<versão>-<resumo do conteúdo>` e troca a imagem e as variáveis juntas. Em prod, os arquivos vêm sempre da `main` no momento do deploy, qualquer que seja a versão. Se a versão e as variáveis forem as que já estão rodando, nada reinicia. A volta automática restaura as duas. Hoje, o `bff-dashboard`, o `front-dashboard`, o `ms-auth`, o `ms-feature-flags-management` e o `ms-workspace-management` usam esse formato.
+- **Deploy manual:** o job `deploy` ("Construir com parâmetros") pede o serviço e a versão, e com a versão em branco usa a que está rodando. Ele confere se a tag `v<versão>` existe e faz o deploy com as variáveis da `main`, sem testar nem gerar imagem. Serve para levar uma mudança só de variáveis (commit `chore`) e para voltar a uma versão anterior. Ao voltar para antes de uma variável renomeada, a versão antiga não encontra o nome antigo: mantenha os dois nomes por um tempo.
 - **Manifestos:** o resto do que está em `k8s/` aqui é aplicado com `apply.sh`.
 
 ### Observabilidade

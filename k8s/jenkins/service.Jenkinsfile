@@ -1,6 +1,5 @@
 def targetEnvironment = release ? 'prod' : 'dev'
 def image = ''
-def variables = ''
 def version = ''
 def pending = true
 
@@ -69,7 +68,6 @@ pipeline {
                                 image = "switchboard-registry:5000/${service}:${source.GIT_COMMIT.take(7)}"
                                 currentBuild.description = source.GIT_COMMIT.take(7)
                             }
-                            variables = image ? "${service}-${image.tokenize(':').last()}" : ''
                         }
                         container('docker') {
                             sh 'timeout 60 sh -c "until docker info >/dev/null 2>&1; do sleep 1; done"'
@@ -145,27 +143,9 @@ pipeline {
             options { skipDefaultCheckout() }
             steps {
                 unstash 'variables'
+                writeFile(file: "${env.WORKSPACE_TMP}/deploy-service.sh", text: deployScript, encoding: 'Base64')
                 container('kubectl') {
-                    sh """
-                        if [ -d k8s ]; then
-                            set --
-                            for name in common ${targetEnvironment}; do
-                                [ ! -f k8s/\$name.env ] || set -- "\$@" --from-env-file=k8s/\$name.env
-                            done
-                            kubectl -n ${namespace} get configmap ${variables} >/dev/null 2>&1 || \\
-                                kubectl -n ${namespace} create configmap ${variables} "\$@"
-                            kubectl -n ${namespace} patch deployment ${deployment} -p '{"spec": {"template": {"spec": {"containers": [
-                                {"name": "app", "image": "${image}", "envFrom": [{"configMapRef": {"name": "${variables}"}}]}
-                            ]}}}}'
-                        else
-                            kubectl -n ${namespace} set image deployment/${deployment} app=${image}
-                        fi
-                        if ! kubectl -n ${namespace} rollout status deployment/${deployment} --timeout=300s; then
-                            kubectl -n ${namespace} rollout undo deployment/${deployment}
-                            kubectl -n ${namespace} rollout status deployment/${deployment} --timeout=300s
-                            exit 1
-                        fi
-                    """
+                    sh "sh \"\$WORKSPACE_TMP/deploy-service.sh\" ${namespace} ${deployment} ${service} ${image} ${targetEnvironment}"
                 }
             }
         }

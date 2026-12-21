@@ -14,7 +14,9 @@ metadata:
 spec:
   selector: {matchLabels: {app: ms-auth}}
   template:
-    metadata: {labels: {app: ms-auth}}
+    metadata:
+      labels: {app: ms-auth}
+      annotations: {prometheus.io/scrape: "true", prometheus.io/path: /actuator/prometheus}
     spec:
       containers:
         - name: app

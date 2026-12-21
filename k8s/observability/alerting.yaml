@@ -114,3 +114,79 @@ groups:
           - refId: C
             datasourceUid: __expr__
             model: {refId: C, type: threshold, expression: B, conditions: [{evaluator: {type: gt, params: [20]}}]}
+      - uid: switchboard-pod-restarts
+        title: Pod reiniciando
+        condition: C
+        for: 0m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: '{{ $$labels.service }} ({{ $$labels.namespace }}) reiniciou {{ humanize $$values.B.Value }} vezes em 15 minutos.'
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model: {refId: A, instant: true, expr: 'label_replace(sum by (namespace, pod) (increase(kube_pod_container_status_restarts_total{namespace=~"switchboard|switchboard-infra"}[15m])), "service", "$$1", "pod", "(.+)-[a-z0-9]+-[a-z0-9]+")'}
+          - refId: B
+            datasourceUid: __expr__
+            model: {refId: B, type: reduce, expression: A, reducer: last, settings: {mode: dropNN}}
+          - refId: C
+            datasourceUid: __expr__
+            model: {refId: C, type: threshold, expression: B, conditions: [{evaluator: {type: gt, params: [2]}}]}
+      - uid: switchboard-memory-limit
+        title: Memória perto do limite
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: '{{ $$labels.service }} usa {{ humanizePercentage $$values.B.Value }} do limite de memória; perto de ser encerrado (OOM).'
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model: {refId: A, instant: true, expr: 'label_replace(sum by (namespace, pod) (container_memory_working_set_bytes{namespace=~"switchboard|switchboard-infra"}) / sum by (namespace, pod) (kube_pod_container_resource_limits{namespace=~"switchboard|switchboard-infra", resource="memory"}), "service", "$$1", "pod", "(.+)-[a-z0-9]+-[a-z0-9]+")'}
+          - refId: B
+            datasourceUid: __expr__
+            model: {refId: B, type: reduce, expression: A, reducer: last, settings: {mode: dropNN}}
+          - refId: C
+            datasourceUid: __expr__
+            model: {refId: C, type: threshold, expression: B, conditions: [{evaluator: {type: gt, params: [0.9]}}]}
+      - uid: switchboard-kafka-lag
+        title: Auditoria atrasada no Kafka
+        condition: C
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: 'A auditoria está {{ humanize $$values.B.Value }} mensagens atrás em {{ $$labels.topic }}.'
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model: {refId: A, instant: true, expr: 'sum by (topic) (kafka_consumer_fetch_manager_records_lag{namespace="switchboard", service="ms-audit", topic=~".+[.].+"})'}
+          - refId: B
+            datasourceUid: __expr__
+            model: {refId: B, type: reduce, expression: A, reducer: last, settings: {mode: dropNN}}
+          - refId: C
+            datasourceUid: __expr__
+            model: {refId: C, type: threshold, expression: B, conditions: [{evaluator: {type: gt, params: [100]}}]}
+      - uid: switchboard-service-down
+        title: Serviço sem responder às métricas
+        condition: C
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: 'O Prometheus não consegue ler {{ $$labels.service }} há 5 minutos.'
+        data:
+          - refId: A
+            relativeTimeRange: {from: 600, to: 0}
+            datasourceUid: prometheus
+            model: {refId: A, instant: true, expr: 'min by (service) (up{job="services"})'}
+          - refId: B
+            datasourceUid: __expr__
+            model: {refId: B, type: reduce, expression: A, reducer: last, settings: {mode: dropNN}}
+          - refId: C
+            datasourceUid: __expr__
+            model: {refId: C, type: threshold, expression: B, conditions: [{evaluator: {type: lt, params: [1]}}]}

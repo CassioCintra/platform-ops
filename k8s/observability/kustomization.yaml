@@ -4,6 +4,8 @@ resources:
   - loki.yaml
   - alloy.yaml
   - grafana.yaml
+  - prometheus.yaml
+  - tempo.yaml
   - permissions.yaml
   - network.yaml
 transformers: [namespace.yaml]
@@ -14,6 +16,12 @@ configMapGenerator:
   - name: alloy
     namespace: observability
     files: [config.alloy]
+  - name: tempo
+    namespace: observability
+    files: [tempo-config.yaml]
+  - name: prometheus
+    namespace: observability
+    files: [prometheus.yml]
   - name: grafana-datasources
     namespace: observability
     files: [datasources.yaml]
@@ -25,4 +33,4 @@ configMapGenerator:
     files: [alerting.yaml]
   - name: grafana-dashboards
     namespace: observability
-    files: [dashboards/requests.json, dashboards/traffic.json]
+    files: [dashboards/requests.json, dashboards/traffic.json, dashboards/services.json]

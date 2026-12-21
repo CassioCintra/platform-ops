@@ -196,11 +196,18 @@ kubectl -n observability port-forward svc/grafana 3000
 kubectl -n observability get secret grafana -o jsonpath='{.data.ADMIN_PASSWORD}' | base64 -d
 ```
 
-Abra `http://localhost:3000` com o usuário `admin` e o painel **Switchboard / Logs das requisições**. Cole um correlator
-para ver a requisição inteira, do BFF aos microsserviços, ou filtre por serviço, nível e texto.
+Abra `http://localhost:3000` com o usuário `admin`. Na pasta **Switchboard**:
+
+- **Logs das requisições:** cole um correlator para ver a requisição inteira, do BFF aos microsserviços, ou filtre por serviço, nível e texto.
+- **Tráfego:** requisições, erros, rotas mais lentas, logins e e-mails de convite, contados a partir dos logs.
+- **Serviços:** métricas do Prometheus: requisições e p95, memória e CPU de cada pod contra o limite, reinícios, heap e GC da JVM, event loop do BFF, pool do Postgres e atraso da auditoria no Kafka.
+- **Rastros:** em **Explore › Tempo**, busque por serviço ou cole um trace ID. Cada linha de log traz o trace ID no segundo colchete (`[correlator] [trace]`); no Loki, o botão **Trace** abre o rastro, e no Tempo, **Logs for this span** volta aos logs.
 
 - **Coleta:** o Alloy lê os logs dos pods de `switchboard` e `switchboard-infra` pela API do cluster, só com permissão de leitura, e envia ao Loki. Os serviços não mudam.
-- **Retenção:** 7 dias, em disco.
+- **Métricas:** o Prometheus lê os pods de `switchboard` com a anotação `prometheus.io/scrape` (caminho em `prometheus.io/path`, porta `http`): `/actuator/prometheus` nos serviços Java e `/metrics` no BFF. Memória e CPU vêm do kubelet; reinícios e limites, do kube-state-metrics. Leitura a cada 30 s.
+- **Alertas:** por e-mail (`alerts-email.sh <e-mail>`): 5xx acima de 5%, linhas ERROR, fila de eventos parada, muitos logins recusados, pod reiniciando, memória acima de 90% do limite, auditoria atrasada no Kafka e serviço sem responder às métricas. Ficam em `k8s/observability/alerting.yaml`.
+- **Rastreamento:** os serviços Java enviam os rastros ao Tempo pelo Micrometer Tracing (OTLP em `tempo.observability:4318`, variável `MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT` no `k8s/common.env` de cada um); o BFF, por `TRACING_ENDPOINT`. Sem a variável, nada é enviado. Todas as requisições são rastreadas. A ida ao Kafka sai do envio da fila (outbox) e chega à auditoria, num rastro próprio, separado da requisição que gerou o evento.
+- **Retenção:** 7 dias, em disco (logs, métricas e rastros).
 - **Convites:** o token que aparece no caminho `/invites/<token>` vira `***` antes de ser guardado.
 - **Configuração:** o painel e a coleta ficam em `k8s/observability`. Mude os arquivos e rode `observability.sh` de novo; mudanças feitas pela tela se perdem.
 

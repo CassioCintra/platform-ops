@@ -14,7 +14,9 @@ metadata:
 spec:
   selector: {matchLabels: {app: ms-workspace-management}}
   template:
-    metadata: {labels: {app: ms-workspace-management}}
+    metadata:
+      labels: {app: ms-workspace-management}
+      annotations: {prometheus.io/scrape: "true", prometheus.io/path: /users/v1/actuator/prometheus}
     spec:
       containers:
         - name: app

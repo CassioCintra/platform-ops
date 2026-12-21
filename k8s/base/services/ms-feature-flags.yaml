@@ -14,7 +14,9 @@ metadata:
 spec:
   selector: {matchLabels: {app: ms-feature-flags}}
   template:
-    metadata: {labels: {app: ms-feature-flags}}
+    metadata:
+      labels: {app: ms-feature-flags}
+      annotations: {prometheus.io/scrape: "true", prometheus.io/path: /feature-flag/v1/actuator/prometheus}
     spec:
       containers:
         - name: app

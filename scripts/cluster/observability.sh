@@ -11,6 +11,6 @@ if ! kube -n observability get secret grafana-alerts >/dev/null 2>&1; then
 fi
 
 kubectl kustomize "$ROOT/k8s/observability" | kube apply -f -
-for workload in statefulset/loki deployment/alloy deployment/grafana; do
+for workload in statefulset/loki statefulset/prometheus statefulset/tempo deployment/kube-state-metrics deployment/alloy deployment/grafana; do
     kube -n observability rollout status "$workload" --timeout=300s
 done

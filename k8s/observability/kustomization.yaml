@@ -22,4 +22,4 @@ configMapGenerator:
     files: [dashboards.yaml]
   - name: grafana-dashboards
     namespace: observability
-    files: [dashboards/requests.json]
+    files: [dashboards/requests.json, dashboards/traffic.json]

@@ -12,6 +12,7 @@ ACME_URL = f"{GATEWAY}/workspaces/{ACME}"
 INVITES_URL = f"{ACME_URL}/invites"
 WORKSPACE_DB = "ms_workspace_management"
 results = []
+ID = {}
 
 
 def check(name, passed, detail=""):
@@ -26,19 +27,20 @@ def check_status(name, expected, response):
 
 def create_users():
     for username in ("ana", "bob", "carol"):
-        check_status(f"cadastro de {username}", 201, call("POST", f"{GATEWAY}/auth/register", body={
+        created = check_status(f"cadastro de {username}", 201, call("POST", f"{GATEWAY}/auth/register", body={
             "username": username,
             "email": f"{username}@example.com",
             "password": PASSWORD,
             "fullName": f"{username.title()} Test",
         }))
+        ID[username] = created["id"]
 
 
 def create_acme_with_ana_as_admin():
     environment.sql(WORKSPACE_DB, f"""
-        INSERT INTO workspaces (id, name, slug, owner_id) VALUES ('{ACME}', 'Acme', 'acme', 'ana');
+        INSERT INTO workspaces (id, name, slug, owner_id) VALUES ('{ACME}', 'Acme', 'acme', '{ID["ana"]}');
         INSERT INTO workspace_members (workspace_id, user_id, email, role)
-        VALUES ('{ACME}', 'ana', 'ana@example.com', 'ADMIN');
+        VALUES ('{ACME}', '{ID["ana"]}', 'ana@example.com', 'ADMIN');
     """)
 
 
@@ -164,18 +166,18 @@ def test_roles(ana, bob):
         return [
             call("POST", INVITES_URL, bob, {"email": "x@example.com", "role": "ADMIN"})[0],
             call("GET", INVITES_URL, bob)[0],
-            change_role(bob, "bob", "ADMIN")[0],
-            call("DELETE", f"{ACME_URL}/members/ana", bob)[0],
+            change_role(bob, ID["bob"], "ADMIN")[0],
+            call("DELETE", f"{ACME_URL}/members/{ID['ana']}", bob)[0],
         ]
 
     check("VIEWER não gerencia membros nem convites", admin_only_statuses() == [403] * 4, admin_only_statuses())
     check_status("VIEWER vê os membros", 200, call("GET", f"{ACME_URL}/members", bob))
-    check_status("ADMIN muda o papel", 204, change_role(ana, "bob", "EDITOR"))
+    check_status("ADMIN muda o papel", 204, change_role(ana, ID["bob"], "EDITOR"))
     check("EDITOR não gerencia membros nem convites", admin_only_statuses() == [403] * 4, admin_only_statuses())
 
-    check_status("último ADMIN não é rebaixado", 409, change_role(ana, "ana", "VIEWER"))
-    check_status("último ADMIN não é removido", 409, call("DELETE", f"{ACME_URL}/members/ana", ana))
-    change_role(ana, "bob", "ADMIN")
+    check_status("último ADMIN não é rebaixado", 409, change_role(ana, ID["ana"], "VIEWER"))
+    check_status("último ADMIN não é removido", 409, call("DELETE", f"{ACME_URL}/members/{ID['ana']}", ana))
+    change_role(ana, ID["bob"], "ADMIN")
     check_status("promoção vale na hora", 200, call("GET", INVITES_URL, bob))
 
 
@@ -186,8 +188,8 @@ def test_admins_demoting_each_other(ana, bob, attempts=40):
         for _ in range(attempts):
             environment.sql(WORKSPACE_DB, f"UPDATE workspace_members SET role = 'ADMIN' WHERE workspace_id = '{ACME}'")
             demotions = [
-                pool.submit(change_role, ana, "bob", "VIEWER", direct_url),
-                pool.submit(change_role, bob, "ana", "VIEWER", direct_url),
+                pool.submit(change_role, ana, ID["bob"], "VIEWER", direct_url),
+                pool.submit(change_role, bob, ID["ana"], "VIEWER", direct_url),
             ]
             outcomes.append(sorted(demotion.result()[0] for demotion in demotions))
     check(f"{attempts} rebaixamentos simultâneos sempre deixam um ADMIN",
@@ -213,7 +215,7 @@ def test_workspace_tokens(ana_session, bob_session, other_workspace):
     denied = bob_session.enter(other_workspace)
     check("quem não é membro não troca o token", (denied[0], denied[1]["error"]) == (400, "access_denied"), denied)
 
-    change_role(ana, "bob", "VIEWER")
+    change_role(ana, ID["bob"], "VIEWER")
     check("papel novo vale na próxima troca", claims(bob_session.workspace_token(ACME))["role"] == "VIEWER")
 
     check_status("renovar o login", 200, ana_session.refresh())
@@ -257,7 +259,7 @@ def test_applications(ana_session, bob_session, beta):
 
     acme_url = f"{ACME_URL}/applications"
     for role in ("VIEWER", "EDITOR"):
-        change_role(ana_session.identity, "bob", role)
+        change_role(ana_session.identity, ID["bob"], role)
         statuses = [call("POST", acme_url, bob_session.identity, {"name": "x"})[0],
                     call("GET", acme_url, bob_session.identity)[0]]
         check(f"{role} não gerencia aplicações", statuses == [403, 403], statuses)
@@ -285,7 +287,7 @@ def test_applications(ana_session, bob_session, beta):
 
 
 def test_removed_member(ana_session, bob_session):
-    check_status("remover membro", 204, call("DELETE", f"{ACME_URL}/members/bob", ana_session.identity))
+    check_status("remover membro", 204, call("DELETE", f"{ACME_URL}/members/{ID['bob']}", ana_session.identity))
     denied = bob_session.enter(ACME)
     check("quem foi removido não troca o token", (denied[0], denied[1]["error"]) == (400, "access_denied"), denied)
 
@@ -314,7 +316,7 @@ def test_flags(ana_session, bob_session, other_workspace):
     check_status("aplicação não cria flag", 403, call("POST", flags_url, application, new_checkout))
     check_status("VIEWER não cria flag", 403, call("POST", flags_url, viewer, new_checkout))
     check_status("ADMIN cria flag", 201, call("POST", flags_url, ana, new_checkout))
-    call("PATCH", f"{ACME_URL}/members/bob/role", ana, {"role": "EDITOR"})
+    call("PATCH", f"{ACME_URL}/members/{ID['bob']}/role", ana, {"role": "EDITOR"})
     editor = bob_session.workspace_token(ACME)
     check("flag chega desligada ao Consul",
           wait_for(lambda: flag_in_consul() == (200, {"enabled": False})), flag_in_consul())
@@ -366,7 +368,8 @@ def test_audit(ana_session, beta):
           wait_for(lambda: actions(ana, "USER_INVITED") == expected_invites), actions(ana, "USER_INVITED"))
     accepted = events(ana, "source=USER_INVITED&action=ACCEPTED")[0]
     check("auditoria registra quem aceitou o convite",
-          (accepted["actorId"], accepted["resourceId"]) == ("bob", "bob@example.com"), accepted)
+          (accepted["actorId"], accepted["actorName"], accepted["resourceId"]) == (ID["bob"], "Bob Test", "bob@example.com"),
+          accepted)
 
     expected_changes = Counter({"WORKSPACE_CREATED": 1, "APPLICATION_CREATED": 3,
                                 "APPLICATION_SECRET_RENEWED": 1, "APPLICATION_REVOKED": 1})
@@ -376,12 +379,12 @@ def test_audit(ana_session, beta):
     check("secret da aplicação não aparece na auditoria",
           "clientsecret" not in str(events(other_workspace, "source=WORKSPACE_EVENT")).lower())
     check("auditoria registra o membro removido", wait_for(lambda: [
-        (event["actorId"], event["resourceId"]) for event in events(ana, "action=MEMBER_REMOVED")] == [("ana", "bob")]))
+        (event["actorId"], event["resourceId"]) for event in events(ana, "action=MEMBER_REMOVED")] == [(ID["ana"], ID["bob"])]))
     promoted = events(ana, "action=MEMBER_ROLE_CHANGED&sort=occurredAt,asc&size=1")[0]
     check("auditoria mostra o papel anterior e o novo",
           promoted["payload"]["details"] == {"previousRole": "VIEWER", "role": "EDITOR"}, promoted)
     check("auditoria registra quem revogou o convite", wait_for(lambda: any(
-        event["action"] == "REVOKED" and event["resourceId"] == "carol@example.com" and event["actorId"] == "ana"
+        event["action"] == "REVOKED" and event["resourceId"] == "carol@example.com" and event["actorId"] == ID["ana"]
         for event in events(ana, "source=USER_INVITED&action=REVOKED"))))
     check("auditoria registra as flags", wait_for(lambda: recorded_events("FLAG_EVENT") >= 2))
 
@@ -472,7 +475,7 @@ def test_dashboard():
     browser, stranger = Dashboard(), Dashboard()
     check_status("dashboard exige login", 401, browser.session())
     check_status("senha errada no dashboard dá 401", 401, browser.login("ana", "errada"))
-    check("login no dashboard abre a sessão", check_status("login no dashboard", 200, browser.login("ana"))["user"]["id"] == "ana")
+    check("login no dashboard abre a sessão", check_status("login no dashboard", 200, browser.login("ana"))["user"]["id"] == ID["ana"])
     session = check_status("sessão do dashboard", 200, browser.session())
     check("sessão não mostra tokens", set(session) == {"user", "csrfToken"}, session)
     check_status("sessão não vale em outro navegador", 401, stranger.session())
@@ -540,7 +543,7 @@ def test_dashboard_workspace():
                             bob.change("POST", "/api/invites/accept", {"token": token}))
     check("aceite pelo dashboard devolve o workspace", accepted["workspaceId"] == workspace, accepted)
     check("dashboard lista os membros",
-          {member["userId"] for member in ana.call("GET", f"{url}/members")[1]} == {"ana", "bob"})
+          {member["userId"] for member in ana.call("GET", f"{url}/members")[1]} == {ID["ana"], ID["bob"]})
 
     flag = {"flagName": "gamma-flag", "serviceName": "checkout"}
     check_status("VIEWER não cria flag pelo dashboard", 403, bob.change("POST", f"{url}/flags", flag))
@@ -573,13 +576,13 @@ def test_dashboard_workspace():
     event = ana.call("GET", f"{url}/audit-events?size=1")[1]["content"][0]
     check_status("dashboard abre um evento", 200, ana.call("GET", f"{url}/audit-events/{event['id']}"))
 
-    check_status("dashboard muda o papel", 204, ana.change("PATCH", f"{url}/members/bob/role", {"role": "EDITOR"}))
+    check_status("dashboard muda o papel", 204, ana.change("PATCH", f"{url}/members/{ID['bob']}/role", {"role": "EDITOR"}))
     second = {"flagName": "bob-flag", "serviceName": "checkout"}
     check("papel novo vale em até 1 minuto",
           wait_for(lambda: bob.change("POST", f"{url}/flags", second)[0] == 201, timeout=70))
     check_status("dashboard apaga flag", 204, ana.change("DELETE", f"{url}/flags/bob-flag"))
-    check_status("último ADMIN não sai pelo dashboard", 409, ana.change("DELETE", f"{url}/members/ana"))
-    check_status("dashboard remove membro", 204, ana.change("DELETE", f"{url}/members/bob"))
+    check_status("último ADMIN não sai pelo dashboard", 409, ana.change("DELETE", f"{url}/members/{ID['ana']}"))
+    check_status("dashboard remove membro", 204, ana.change("DELETE", f"{url}/members/{ID['bob']}"))
     check_status("removido não vê mais os membros", 403, bob.call("GET", f"{url}/members"))
     check("removido perde as flags em até 1 minuto",
           wait_for(lambda: bob.call("GET", f"{url}/flags")[0] == 403, timeout=70))
@@ -632,6 +635,9 @@ def main():
     sessions = [UserSession(username) for username in ("ana", "bob", "carol")]
     ana_session, bob_session, _ = sessions
     ana, bob, carol = (session.identity for session in sessions)
+    check("o token identifica a pessoa pelo UUID", [claims(token)["sub"] for token in (ana, bob, carol)]
+          == [ID["ana"], ID["bob"], ID["carol"]], [claims(token)["sub"] for token in (ana, bob, carol)])
+    check("a troca por workspace mantém o UUID", claims(ana_session.workspace_token(ACME))["sub"] == ID["ana"])
 
     beta = test_workspaces(ana, bob)
     test_expired_invite_is_renewed(ana, bob, carol)

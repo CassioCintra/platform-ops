@@ -46,23 +46,33 @@ create_secrets() { # create_secrets <namespace>
     fi
 }
 
-create_variables() { # create_variables <namespace> <ambiente> <serviço> <nome>
-    kube -n "$1" get configmap "$4" >/dev/null 2>&1 && return
-    directory="$ROOT/../$3/k8s" environment=$2
-    set -- -n "$1" create configmap "$4"
-    for name in common "$environment"; do
-        [ ! -f "$directory/$name.env" ] || set -- "$@" --from-env-file="$directory/$name.env"
+variables_of() { # variables_of <namespace> <ambiente> <serviço> <versão>: cria o ConfigMap se faltar e mostra o nome
+    copy=$(mktemp -d) files=""
+    for file in common "$2"; do
+        if [ -n "${VARIABLES_REF:-}" ]; then
+            git -C "$ROOT/../$3" show "$VARIABLES_REF:k8s/$file.env" > "$copy/$file.env" 2>/dev/null || rm -f "$copy/$file.env"
+        elif [ -f "$ROOT/../$3/k8s/$file.env" ]; then
+            cp "$ROOT/../$3/k8s/$file.env" "$copy/$file.env"
+        fi
+        [ ! -f "$copy/$file.env" ] || files="$files $copy/$file.env"
     done
-    kube "$@"
+    variables="$3-$4-$(cat $files </dev/null | sha256sum | cut -c1-8)"
+    if ! kube -n "$1" get configmap "$variables" >/dev/null 2>&1; then
+        set -- -n "$1" create configmap "$variables"
+        for file in $files; do set -- "$@" --from-env-file="$file"; done
+        kube "$@" >/dev/null
+    fi
+    rm -rf "$copy"
+    echo "$variables"
 }
 
 apply_manifests() { # apply_manifests <overlay> <namespace> <images>
     manifests=$(kubectl kustomize --load-restrictor LoadRestrictionsNone "$ROOT/k8s/overlays/$1")
     for image in $3; do
         service=$(basename "${image%:*}")
-        variables="$service-${image##*:}"
+        variables="$service-unset"
         if echo "$manifests" | grep -q "name: $service-unset"; then
-            create_variables "$2" "$1" "$service" "$variables"
+            variables=$(variables_of "$2" "$1" "$service" "${image##*:}")
         fi
         manifests=$(echo "$manifests" | sed "s#[^ ]*/$service:unset#$image#; s#name: $service-unset#name: $variables#")
     done

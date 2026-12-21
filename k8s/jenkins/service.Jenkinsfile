@@ -1,6 +1,5 @@
 def targetEnvironment = release ? 'prod' : 'dev'
 def image = ''
-def variables = ''
 def version = ''
 def pending = true
 
@@ -56,20 +55,15 @@ pipeline {
                 stage('Checkout') {
                     steps {
                         script {
-                            def source = git(url: "https://github.com/CassioCintra/${service}.git", branch: branch)
+                            git(url: "https://github.com/CassioCintra/${service}.git", branch: branch)
                             stash(name: 'variables', includes: 'k8s/*.env', allowEmpty: true)
-                            if (release) {
-                                writeFile(file: "${env.WORKSPACE_TMP}/next-version.sh", text: nextVersionScript, encoding: 'Base64')
-                                def answer = sh(script: 'sh "$WORKSPACE_TMP/next-version.sh"', returnStdout: true).trim().tokenize(' ')
-                                pending = answer[0] == 'new'
-                                version = answer[1] ?: ''
-                                image = version ? "cassiocintra/${service}:${version}" : ''
-                                currentBuild.description = version ?: 'Sem mudanças para publicar'
-                            } else {
-                                image = "switchboard-registry:5000/${service}:${source.GIT_COMMIT.take(7)}"
-                                currentBuild.description = source.GIT_COMMIT.take(7)
-                            }
-                            variables = image ? "${service}-${image.tokenize(':').last()}" : ''
+                            writeFile(file: "${env.WORKSPACE_TMP}/next-version.sh", text: nextVersionScript, encoding: 'Base64')
+                            def mode = release ? 'release' : 'dev'
+                            def answer = sh(script: "sh \"\$WORKSPACE_TMP/next-version.sh\" ${mode}", returnStdout: true).trim().tokenize(' ')
+                            pending = answer[0] == 'new'
+                            version = answer[1] ?: ''
+                            image = version ? "cassiocintra/${service}:${version}" : ''
+                            currentBuild.description = version ?: 'Sem mudanças para publicar'
                         }
                         container('docker') {
                             sh 'timeout 60 sh -c "until docker info >/dev/null 2>&1; do sleep 1; done"'
@@ -90,15 +84,9 @@ pipeline {
                     steps {
                         container('docker') {
                             sh "docker build -t ${image} ."
-                            script {
-                                if (release) {
-                                    withCredentials([usernamePassword(credentialsId: 'docker-hub', usernameVariable: 'DOCKER_HUB_USER', passwordVariable: 'DOCKER_HUB_TOKEN')]) {
-                                        sh 'set +x; printf %s "$DOCKER_HUB_TOKEN" | docker login -u "$DOCKER_HUB_USER" --password-stdin'
-                                        sh "docker push ${image}"
-                                    }
-                                } else {
-                                    sh "docker push ${image}"
-                                }
+                            withCredentials([usernamePassword(credentialsId: 'docker-hub', usernameVariable: 'DOCKER_HUB_USER', passwordVariable: 'DOCKER_HUB_TOKEN')]) {
+                                sh 'set +x; printf %s "$DOCKER_HUB_TOKEN" | docker login -u "$DOCKER_HUB_USER" --password-stdin'
+                                sh "docker push ${image}"
                             }
                         }
                     }
@@ -145,27 +133,9 @@ pipeline {
             options { skipDefaultCheckout() }
             steps {
                 unstash 'variables'
+                writeFile(file: "${env.WORKSPACE_TMP}/deploy-service.sh", text: deployScript, encoding: 'Base64')
                 container('kubectl') {
-                    sh """
-                        if [ -d k8s ]; then
-                            set --
-                            for name in common ${targetEnvironment}; do
-                                [ ! -f k8s/\$name.env ] || set -- "\$@" --from-env-file=k8s/\$name.env
-                            done
-                            kubectl -n ${namespace} get configmap ${variables} >/dev/null 2>&1 || \\
-                                kubectl -n ${namespace} create configmap ${variables} "\$@"
-                            kubectl -n ${namespace} patch deployment ${deployment} -p '{"spec": {"template": {"spec": {"containers": [
-                                {"name": "app", "image": "${image}", "envFrom": [{"configMapRef": {"name": "${variables}"}}]}
-                            ]}}}}'
-                        else
-                            kubectl -n ${namespace} set image deployment/${deployment} app=${image}
-                        fi
-                        if ! kubectl -n ${namespace} rollout status deployment/${deployment} --timeout=300s; then
-                            kubectl -n ${namespace} rollout undo deployment/${deployment}
-                            kubectl -n ${namespace} rollout status deployment/${deployment} --timeout=300s
-                            exit 1
-                        fi
-                    """
+                    sh "sh \"\$WORKSPACE_TMP/deploy-service.sh\" ${namespace} ${deployment} ${service} ${image} ${targetEnvironment}"
                 }
             }
         }

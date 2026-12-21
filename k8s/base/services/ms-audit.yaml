@@ -22,7 +22,5 @@ spec:
           ports: [{name: http, containerPort: 8084}]
           readinessProbe:
             httpGet: {path: /audit/v1/actuator/health, port: http}
-          env:
-            - {name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://postgres:5432/ms_audit"}
-            - {name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI, value: "http://ms-auth:9000"}
-            - {name: SPRING_KAFKA_BOOTSTRAPSERVERS, value: "kafka:9092"}
+          envFrom:
+            - configMapRef: {name: ms-audit-unset}

@@ -73,7 +73,7 @@ def emails_to(address):
 def invite_token_sent_to(address):
     message = wait_for(lambda: emails_to(address))[0]
     html = call("GET", f"{MAILPIT}/message/{message['ID']}")[1]["HTML"]
-    return re.search(r"/invites/([0-9a-f-]{36})", html).group(1)
+    return re.search(r"/invites#([0-9a-f-]{36})", html).group(1)
 
 
 def accept_invite(user, token):
@@ -93,18 +93,20 @@ def test_expired_invite_is_renewed(ana, bob, carol):
     """)
     listed = call("GET", INVITES_URL, ana)[1]
     check("lista mostra EXPIRED", [item["status"] for item in listed] == ["EXPIRED"], listed)
-    info = call("GET", f"{GATEWAY}/invites/{token}/info")[1]
+    info = call("POST", f"{GATEWAY}/invites/info", body={"token": token})[1]
     check("link público mostra EXPIRED", info["status"] == "EXPIRED", info)
     check_status("aceitar convite vencido dá 410", 410, accept_invite(bob, token))
 
     renewed = check_status("convidar de novo renova", 201, call("POST", INVITES_URL, ana, bob_as_viewer))
     check("renovação mantém o convite e troca o papel",
           (renewed["id"], renewed["role"], renewed["status"]) == (invite["id"], "VIEWER", "PENDING"), renewed)
+    check("renovação manda outro e-mail", wait_for(lambda: len(emails_to("bob@example.com")) == 2))
     check_status("reenviar convite", 200, call("POST", f"{INVITES_URL}/{invite['id']}/resend", ana))
     check("um e-mail por envio", wait_for(lambda: len(emails_to("bob@example.com")) == 3))
 
     check_status("outra pessoa não aceita o convite", 403, accept_invite(carol, token))
-    check_status("convidado aceita com o link original", 204, accept_invite(bob, token))
+    accepted = check_status("convidado aceita com o link original", 200, accept_invite(bob, token))
+    check("aceite devolve o workspace", accepted["workspaceId"] == ACME, accepted)
 
 
 def test_revoked_invite(ana, carol):
@@ -117,6 +119,44 @@ def test_revoked_invite(ana, carol):
 
 def change_role(admin, username, role, base_url=ACME_URL):
     return call("PATCH", f"{base_url}/members/{username}/role", admin, {"role": role})
+
+
+def invite_email_of(token, address):
+    listed = call("GET", INVITES_URL, token)[1]
+    found = next((invite for invite in listed if invite["email"] == address), {})
+    return found.get("emailStatus"), found.get("emailFailure")
+
+
+def queued_email(invite_id):
+    return environment.sql(WORKSPACE_DB, f"""
+        SELECT status || ':' || attempts FROM invite_emails WHERE invite_id = '{invite_id}'
+    """).strip()
+
+
+def test_invite_email_queue(ana_session):
+    ana = ana_session.workspace_token(ACME)
+    dave = {"email": "dave@example.com", "role": "VIEWER"}
+    created = check_status("convite responde sem esperar o e-mail", 201, call("POST", INVITES_URL, ana, dave))
+    check("convite nasce com o e-mail na fila", created.get("emailStatus") == "SENDING", created)
+    check("lista mostra o e-mail enviado",
+          wait_for(lambda: invite_email_of(ana, "dave@example.com") == ("SENT", None)),
+          invite_email_of(ana, "dave@example.com"))
+    check("o e-mail chega", wait_for(lambda: emails_to("dave@example.com")))
+
+    erin = {"email": "erin@example.com", "role": "VIEWER"}
+    with paused("mailpit"):
+        invite = check_status("convida com o provedor fora do ar", 201, call("POST", INVITES_URL, ana, erin))
+        check("falha passageira espera a próxima tentativa",
+              wait_for(lambda: queued_email(invite["id"]) == "SENDING:1", timeout=60), queued_email(invite["id"]))
+        check("lista continua mostrando o envio", invite_email_of(ana, "erin@example.com") == ("SENDING", None),
+              invite_email_of(ana, "erin@example.com"))
+    environment.sql(WORKSPACE_DB, f"""
+        UPDATE invite_emails SET next_attempt_at = next_attempt_at - INTERVAL '1 minute'
+        WHERE invite_id = '{invite["id"]}'
+    """)
+    check("com o provedor de volta, a nova tentativa envia",
+          wait_for(lambda: queued_email(invite["id"]) == "SENT:2", timeout=60), queued_email(invite["id"]))
+    check("o e-mail chega depois da falha", wait_for(lambda: emails_to("erin@example.com")))
 
 
 def test_roles(ana, bob):
@@ -492,9 +532,13 @@ def test_dashboard_workspace():
     check("dashboard lista o convite",
           [item["id"] for item in ana.call("GET", f"{url}/invites")[1]] == [invite["id"]])
     token = environment.sql(WORKSPACE_DB, f"SELECT token FROM invites WHERE id = '{invite['id']}'")
-    info = check_status("convite aparece sem login", 200, Dashboard().call("GET", f"/api/invites/{token}"))
-    check("convite mostra o workspace", info["workspaceName"] == "Gamma", info)
-    check_status("convidado aceita pelo dashboard", 204, bob.change("POST", f"/api/invites/{token}/accept"))
+    info = check_status("convite aparece sem login", 200,
+                        Dashboard().call("POST", "/api/invites/info", {"token": token}))
+    check("convite mostra o workspace e quem convidou",
+          (info["workspaceName"], info["invitedBy"]) == ("Gamma", "Ana Test"), info)
+    accepted = check_status("convidado aceita pelo dashboard", 200,
+                            bob.change("POST", "/api/invites/accept", {"token": token}))
+    check("aceite pelo dashboard devolve o workspace", accepted["workspaceId"] == workspace, accepted)
     check("dashboard lista os membros",
           {member["userId"] for member in ana.call("GET", f"{url}/members")[1]} == {"ana", "bob"})
 
@@ -600,6 +644,7 @@ def main():
     test_removed_member(ana_session, bob_session)
     test_audit(ana_session, beta)
     test_kafka_outage(ana_session, beta)
+    test_invite_email_queue(ana_session)
     test_network(ana_session)
     test_logout(UserSession("ana"))
     test_login_page_is_gone()

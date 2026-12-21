@@ -1,3 +1,8 @@
+def environments = [
+    prod: [namespace: 'switchboard', branch: 'main', versions: /\d+\.\d+\.\d+/],
+    dev: [namespace: 'switchboard-dev', branch: 'development', versions: /\d+\.\d+\.\d+(-dev\.\d+)?/],
+]
+
 pipeline {
     agent {
         kubernetes {
@@ -21,31 +26,42 @@ pipeline {
         stage('Deploy') {
             steps {
                 script {
+                    def target = environments[params.ENVIRONMENT]
                     def service = params.SERVICE
                     def deployment = deployments[service]
                     def version = (params.VERSION ?: '').trim()
-                    if (version && !(version ==~ /\d+\.\d+\.\d+/)) {
-                        error("Versão inválida: '${version}'. Use o formato 0.4.0.")
+                    if (version && !(version ==~ target.versions)) {
+                        error("Versão inválida para ${params.ENVIRONMENT}: '${version}'. Use 0.4.0${params.ENVIRONMENT == 'dev' ? ' ou 0.5.0-dev.3' : ''}.")
                     }
-                    if (!version) {
-                        container('kubectl') {
-                            def running = sh(
-                                script: "kubectl -n switchboard get deployment ${deployment} -o jsonpath='{.spec.template.spec.containers[0].image}'",
-                                returnStdout: true,
-                            ).trim()
+                    container('kubectl') {
+                        def running = sh(
+                            script: "kubectl -n ${target.namespace} get deployment ${deployment} -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null || true",
+                            returnStdout: true,
+                        ).trim()
+                        if (!running) {
+                            error("O ambiente ${params.ENVIRONMENT} não está disponível, ou o ${service} não roda nele.")
+                        }
+                        if (!version) {
                             version = running.tokenize(':').last()
+                            if (!(version ==~ target.versions)) {
+                                error("A versão que está rodando (${running}) não é uma versão publicada. Informe a versão.")
+                            }
+                        }
+                        def published = sh(
+                            script: "wget -q --spider https://hub.docker.com/v2/repositories/cassiocintra/${service}/tags/${version}/",
+                            returnStatus: true,
+                        ) == 0
+                        if (!published) {
+                            error("A versão ${version} do ${service} não foi publicada no Docker Hub.")
                         }
                     }
-                    git(url: "https://github.com/CassioCintra/${service}.git", branch: 'main')
-                    if (!sh(script: "git tag --list v${version}", returnStdout: true).trim()) {
-                        error("A versão ${version} do ${service} não foi publicada (sem a tag v${version}).")
-                    }
-                    currentBuild.description = "${service} ${version}"
+                    currentBuild.description = "${params.ENVIRONMENT} · ${service} ${version}"
+                    git(url: "https://github.com/CassioCintra/${service}.git", branch: target.branch)
                     writeFile(file: "${env.WORKSPACE_TMP}/deploy-service.sh", text: deployScript, encoding: 'Base64')
                     container('kubectl') {
-                        sh "sh \"\$WORKSPACE_TMP/deploy-service.sh\" switchboard ${deployment} ${service} cassiocintra/${service}:${version} prod"
+                        sh "sh \"\$WORKSPACE_TMP/deploy-service.sh\" ${target.namespace} ${deployment} ${service} cassiocintra/${service}:${version} ${params.ENVIRONMENT}"
                     }
-                    currentBuild.description = "${service} ${readFile('deploy-result.txt').trim()}"
+                    currentBuild.description = "${params.ENVIRONMENT} · ${service} ${readFile('deploy-result.txt').trim()}"
                 }
             }
         }

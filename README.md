@@ -168,19 +168,22 @@ kubectl -n jenkins get secret jenkins -o jsonpath='{.data.ADMIN_PASSWORD}' | bas
 ```
 
 Abra `http://localhost:8085` com o usuário `admin`. Cada serviço tem um job `<serviço>-dev`, que consulta a branch
-`development` no GitHub a cada 2 minutos. Um push roda os testes, constrói a imagem e publica em dev; se o pod novo
-não ficar pronto em 5 minutos, a versão anterior volta.
+`development` no GitHub a cada 2 minutos. Um push roda os testes, publica `cassiocintra/<serviço>:<próxima versão>-dev.<n>`
+no Docker Hub e atualiza dev; se o pod novo não ficar pronto em 5 minutos, a versão anterior volta. A próxima versão é a
+que os commits da `development` gerariam a partir da maior tag (sem `feat` nem `fix`, sobe o patch), e `<n>` é o número de
+commits que ainda não estão em uma versão. Enquanto o ambiente de dev estiver desligado, esses jobs ficam desativados
+(`devJobsEnabled` em `k8s/jenkins/jobs.groovy`).
 
 O job `<serviço>-release` publica a `main` em prod a cada merge, com a mesma consulta de 2 minutos. Ele calcula a versão pelos commits
-desde a última tag (`fix` e `perf` sobem o patch, `feat` o minor, `!` o major; em `0.x`, `!` sobe só o minor), roda os
+desde a maior tag (`fix` e `perf` sobem o patch, `feat` o minor, `!` o major; em `0.x`, `!` sobe só o minor), roda os
 testes, publica `cassiocintra/<serviço>:<versão>` no Docker Hub, cria a tag `v<versão>` no GitHub e atualiza prod.
 Sem commits desses tipos, não faz nada; se a versão da `main` já foi publicada, só refaz o deploy.
 
 - **Tokens dos releases:** rode `credentials.sh` no seu terminal; ele reinicia o Jenkins. Repita ao recriar o cluster ou quando um token vencer.
 - **Configuração:** jobs, pipeline e plugins ficam em `k8s/jenkins` e `docker/jenkins`. Mude os arquivos e rode `jenkins.sh` de novo; o que for mudado pela tela se perde.
 - **Builds:** um por vez, em um pod com Docker próprio. Esse pod é privilegiado, então só constrói as branches `development` e `main`, nunca PRs de forks.
-- **Variáveis:** se o repositório do serviço tiver `k8s/common.env` (valores iguais em todos os ambientes), `k8s/<ambiente>.env` ou os dois, todo deploy cria com eles um ConfigMap `<serviço>-<versão>-<resumo do conteúdo>` e troca a imagem e as variáveis juntas. Em prod, os arquivos vêm sempre da `main` no momento do deploy, qualquer que seja a versão. Se a versão e as variáveis forem as que já estão rodando, nada reinicia. A volta automática restaura as duas. Hoje, o `bff-dashboard`, o `front-dashboard`, o `ms-auth`, o `ms-feature-flags-management` e o `ms-workspace-management` usam esse formato.
-- **Deploy manual:** o job `deploy` ("Construir com parâmetros") pede o serviço e a versão, e com a versão em branco usa a que está rodando. Ele confere se a tag `v<versão>` existe e faz o deploy com as variáveis da `main`, sem testar nem gerar imagem. Serve para levar uma mudança só de variáveis (commit `chore`) e para voltar a uma versão anterior. Ao voltar para antes de uma variável renomeada, a versão antiga não encontra o nome antigo: mantenha os dois nomes por um tempo.
+- **Variáveis:** se o repositório do serviço tiver `k8s/common.env` (valores iguais em todos os ambientes), `k8s/<ambiente>.env` ou os dois, todo deploy cria com eles um ConfigMap `<serviço>-<versão>-<resumo do conteúdo>` e troca a imagem e as variáveis juntas. Os arquivos vêm sempre da branch do ambiente no momento do deploy (`main` em prod, `development` em dev), qualquer que seja a versão. Se a versão e as variáveis forem as que já estão rodando, nada reinicia. A volta automática restaura as duas. Hoje, o `bff-dashboard`, o `front-dashboard`, o `ms-auth`, o `ms-feature-flags-management` e o `ms-workspace-management` usam esse formato.
+- **Deploy manual:** o job `deploy` ("Construir com parâmetros") pede o ambiente, o serviço e a versão, e com a versão em branco usa a que está rodando. Prod aceita só versões (`0.4.0`); dev aceita também as de dev (`0.5.0-dev.3`). Ele confere se a imagem existe no Docker Hub e faz o deploy com as variáveis da branch do ambiente (`main` em prod, `development` em dev), sem testar nem gerar imagem. Serve para levar uma mudança só de variáveis (commit `chore`) e para voltar a uma versão anterior. Ao voltar para antes de uma variável renomeada, a versão antiga não encontra o nome antigo: mantenha os dois nomes por um tempo.
 - **Manifestos:** o resto do que está em `k8s/` aqui é aplicado com `apply.sh`.
 
 ### Observabilidade

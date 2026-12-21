@@ -12,7 +12,7 @@
   },
   "schemaVersion": 39,
   "editable": false,
-  "description": "Contado a partir da linha de fim de cada requisição (← MÉTODO caminho [Status:NNN | Xms]) que os serviços escrevem no log.",
+  "description": "Contado a partir da linha de fim de cada requisição (← MÉTODO caminho [Status:NNN | Xms]). Uma linha por serviço, na ordem do caminho da requisição; a visão de todos juntos fica recolhida no topo.",
   "links": [
     {
       "title": "Logs das requisições",
@@ -54,58 +54,626 @@
   },
   "panels": [
     {
-      "id": 1,
-      "title": "Requisições por serviço",
-      "type": "timeseries",
-      "datasource": {
-        "type": "loki",
-        "uid": "loki"
-      },
+      "id": 100,
+      "type": "row",
+      "title": "Todos os serviços juntos",
+      "collapsed": true,
       "gridPos": {
-        "h": 8,
-        "w": 12,
+        "h": 1,
+        "w": 24,
         "x": 0,
         "y": 0
       },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "min": 0,
-          "custom": {
-            "fillOpacity": 10
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "sum"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
+      "panels": [
         {
-          "refId": "A",
+          "id": 1,
+          "title": "Requisições por serviço",
+          "type": "timeseries",
           "datasource": {
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (service) (count_over_time({namespace=\"switchboard\", service=~\"$service\"} |= \"← \" |~ `\\[Status:\\d{3} \\|` [$__auto]))",
-          "legendFormat": "{{service}}",
-          "queryType": "range"
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 1
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "custom": {
+                "fillOpacity": 10
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "right",
+              "calcs": [
+                "sum"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "sum by (service) (count_over_time({namespace=\"switchboard\", service=~\"$service\"} |= \"← \" |~ `\\[Status:\\d{3} \\|` [$__auto]))",
+              "legendFormat": "{{service}}",
+              "queryType": "range"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "title": "Erros do servidor (5xx) por serviço",
+          "type": "timeseries",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 1
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 70,
+                "stacking": {
+                  "mode": "normal"
+                }
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "right",
+              "calcs": [
+                "sum"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "sum by (service, status) (count_over_time({namespace=\"switchboard\", service=~\"$service\"} |= \"← \" |~ `\\[Status:\\d{3} \\|` | regexp `\\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 500 [$__auto]))",
+              "legendFormat": "{{service}} {{status}}",
+              "queryType": "range"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "title": "Recusas (4xx) por serviço",
+          "type": "timeseries",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 9
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 70,
+                "stacking": {
+                  "mode": "normal"
+                }
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "right",
+              "calcs": [
+                "sum"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "sum by (service, status) (count_over_time({namespace=\"switchboard\", service=~\"$service\"} |= \"← \" |~ `\\[Status:\\d{3} \\|` | regexp `\\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 400 | status < 500 [$__auto]))",
+              "legendFormat": "{{service}} {{status}}",
+              "queryType": "range"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "title": "Tempo de resposta (p95) por serviço",
+          "type": "timeseries",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 9
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ms",
+              "min": 0,
+              "custom": {
+                "fillOpacity": 10
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "right",
+              "calcs": [
+                "max"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "quantile_over_time(0.95, {namespace=\"switchboard\", service=~\"$service\"} |= \"← \" |~ `\\[Status:\\d{3} \\|` | regexp `\\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | unwrap ms [$__auto]) by (service)",
+              "legendFormat": "{{service}}",
+              "queryType": "range"
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "title": "Taxa de erros 5xx por serviço",
+          "type": "timeseries",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 17
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "min": 0,
+              "custom": {
+                "fillOpacity": 10
+              },
+              "max": 1
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "right",
+              "calcs": [
+                "max"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "sum by (service) (count_over_time({namespace=\"switchboard\", service=~\"$service\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 500 [$__auto])) / sum by (service) (count_over_time({namespace=\"switchboard\", service=~\"$service\"} |= \"← \" |~ `\\[Status:\\d{3} \\|` [$__auto]))",
+              "legendFormat": "{{service}}",
+              "queryType": "range"
+            }
+          ]
+        },
+        {
+          "id": 6,
+          "title": "Logins",
+          "type": "timeseries",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 17
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 70,
+                "stacking": {
+                  "mode": "normal"
+                }
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "right",
+              "calcs": [
+                "sum"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "sum(count_over_time({namespace=\"switchboard\", service=\"ms-auth\"} |= \"Login succeeded\" [$__auto]))",
+              "legendFormat": "aceitos",
+              "queryType": "range"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "sum(count_over_time({namespace=\"switchboard\", service=\"ms-auth\"} |= \"Login refused\" [$__auto]))",
+              "legendFormat": "recusados",
+              "queryType": "range"
+            },
+            {
+              "refId": "C",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "sum(count_over_time({namespace=\"switchboard\", service=\"bff-dashboard\"} |= \"← POST /api/auth/login\" |= \"Status:429\" [$__auto]))",
+              "legendFormat": "bloqueados (429)",
+              "queryType": "range"
+            }
+          ]
+        },
+        {
+          "id": 7,
+          "title": "Rotas mais lentas (p95 no período)",
+          "type": "table",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 0,
+            "y": 25
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ms"
+            },
+            "overrides": []
+          },
+          "options": {
+            "showHeader": true,
+            "sortBy": [
+              {
+                "displayName": "Value",
+                "desc": true
+              }
+            ]
+          },
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "renameByName": {
+                  "service": "Serviço",
+                  "method": "Método",
+                  "route": "Rota",
+                  "status": "Status",
+                  "Value": "p95"
+                }
+              }
+            }
+          ],
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "topk(10, quantile_over_time(0.95, {namespace=\"switchboard\", service=~\"$service\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | label_format route=`{{ regexReplaceAll \"/(flags|by-name)/[^/]+/environments\" (regexReplaceAll \"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\" (regexReplaceAll \"\\\\?.*\" .path \"\") \"{id}\") \"/$1/{nome}/environments\" }}` | unwrap ms [$__range]) by (service, method, route))",
+              "queryType": "instant",
+              "format": "table",
+              "instant": true
+            }
+          ]
+        },
+        {
+          "id": 8,
+          "title": "Rotas com mais erros (4xx e 5xx no período)",
+          "type": "table",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 12,
+            "x": 12,
+            "y": 25
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "options": {
+            "showHeader": true,
+            "sortBy": [
+              {
+                "displayName": "Value",
+                "desc": true
+              }
+            ]
+          },
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "renameByName": {
+                  "service": "Serviço",
+                  "method": "Método",
+                  "route": "Rota",
+                  "status": "Status",
+                  "Value": "Quantidade"
+                }
+              }
+            }
+          ],
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "topk(10, sum by (service, method, route, status) (count_over_time({namespace=\"switchboard\", service=~\"$service\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 400 | label_format route=`{{ regexReplaceAll \"/(flags|by-name)/[^/]+/environments\" (regexReplaceAll \"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\" (regexReplaceAll \"\\\\?.*\" .path \"\") \"{id}\") \"/$1/{nome}/environments\" }}` [$__range])))",
+              "queryType": "instant",
+              "format": "table",
+              "instant": true
+            }
+          ]
+        },
+        {
+          "id": 9,
+          "title": "E-mails de convite",
+          "type": "timeseries",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 34
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 70,
+                "stacking": {
+                  "mode": "normal"
+                }
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "right",
+              "calcs": [
+                "sum"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "sum(count_over_time({namespace=\"switchboard\", service=\"ms-workspace-management\"} |= \"Invite email sent\" [$__auto]))",
+              "legendFormat": "enviados",
+              "queryType": "range"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "sum(count_over_time({namespace=\"switchboard\", service=\"ms-workspace-management\"} |= \"Invite email rejected\" [$__auto]))",
+              "legendFormat": "recusados",
+              "queryType": "range"
+            },
+            {
+              "refId": "C",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "sum(count_over_time({namespace=\"switchboard\", service=\"ms-workspace-management\"} |= \"Invite email not sent\" [$__auto]))",
+              "legendFormat": "nova tentativa",
+              "queryType": "range"
+            }
+          ]
+        },
+        {
+          "id": 10,
+          "title": "Erros nos logs (ERROR) e fila de eventos parada",
+          "type": "timeseries",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 34
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 70,
+                "stacking": {
+                  "mode": "normal"
+                }
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "right",
+              "calcs": [
+                "sum"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "sum by (service) (count_over_time({namespace=\"switchboard\", service=~\"$service\", level=\"ERROR\"} [$__auto]))",
+              "legendFormat": "{{service}} ERROR",
+              "queryType": "range"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "loki",
+                "uid": "loki"
+              },
+              "expr": "sum by (service) (count_over_time({namespace=\"switchboard\", service=~\"$service\"} |= \"Event relay stopped\" [$__auto]))",
+              "legendFormat": "{{service}} fila parada",
+              "queryType": "range"
+            }
+          ]
         }
       ]
     },
     {
-      "id": 2,
-      "title": "Erros do servidor (5xx) por serviço",
+      "id": 1012,
+      "type": "row",
+      "title": "bff-dashboard",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 1006,
+      "title": "Requisições por status",
       "type": "timeseries",
       "datasource": {
         "type": "loki",
@@ -113,9 +681,9 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 0
+        "w": 8,
+        "x": 0,
+        "y": 2
       },
       "fieldConfig": {
         "defaults": {
@@ -133,11 +701,8 @@
       },
       "options": {
         "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "sum"
-          ]
+          "displayMode": "list",
+          "placement": "bottom"
         },
         "tooltip": {
           "mode": "multi",
@@ -151,15 +716,15 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (service, status) (count_over_time({namespace=\"switchboard\", service=~\"$service\"} |= \"← \" |~ `\\[Status:\\d{3} \\|` | regexp `\\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 500 [$__auto]))",
-          "legendFormat": "{{service}} {{status}}",
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"bff-dashboard\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` [$__auto]))",
+          "legendFormat": "{{status}}",
           "queryType": "range"
         }
       ]
     },
     {
-      "id": 3,
-      "title": "Recusas (4xx) por serviço",
+      "id": 1007,
+      "title": "Taxa de erros 5xx",
       "type": "timeseries",
       "datasource": {
         "type": "loki",
@@ -167,113 +732,9 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 8
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "min": 0,
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 70,
-            "stacking": {
-              "mode": "normal"
-            }
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "sum"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "expr": "sum by (service, status) (count_over_time({namespace=\"switchboard\", service=~\"$service\"} |= \"← \" |~ `\\[Status:\\d{3} \\|` | regexp `\\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 400 | status < 500 [$__auto]))",
-          "legendFormat": "{{service}} {{status}}",
-          "queryType": "range"
-        }
-      ]
-    },
-    {
-      "id": 4,
-      "title": "Tempo de resposta (p95) por serviço",
-      "type": "timeseries",
-      "datasource": {
-        "type": "loki",
-        "uid": "loki"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 8
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ms",
-          "min": 0,
-          "custom": {
-            "fillOpacity": 10
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "max"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "expr": "quantile_over_time(0.95, {namespace=\"switchboard\", service=~\"$service\"} |= \"← \" |~ `\\[Status:\\d{3} \\|` | regexp `\\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | unwrap ms [$__auto]) by (service)",
-          "legendFormat": "{{service}}",
-          "queryType": "range"
-        }
-      ]
-    },
-    {
-      "id": 5,
-      "title": "Taxa de erros 5xx por serviço",
-      "type": "timeseries",
-      "datasource": {
-        "type": "loki",
-        "uid": "loki"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 16
+        "w": 8,
+        "x": 8,
+        "y": 2
       },
       "fieldConfig": {
         "defaults": {
@@ -288,11 +749,8 @@
       },
       "options": {
         "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "max"
-          ]
+          "displayMode": "list",
+          "placement": "bottom"
         },
         "tooltip": {
           "mode": "multi",
@@ -306,15 +764,15 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (service) (count_over_time({namespace=\"switchboard\", service=~\"$service\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 500 [$__auto])) / sum by (service) (count_over_time({namespace=\"switchboard\", service=~\"$service\"} |= \"← \" |~ `\\[Status:\\d{3} \\|` [$__auto]))",
-          "legendFormat": "{{service}}",
+          "expr": "(sum(count_over_time({namespace=\"switchboard\", service=\"bff-dashboard\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 500 [$__auto])) or vector(0)) / sum(count_over_time({namespace=\"switchboard\", service=\"bff-dashboard\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` [$__auto]))",
+          "legendFormat": "5xx",
           "queryType": "range"
         }
       ]
     },
     {
-      "id": 6,
-      "title": "Logins",
+      "id": 1008,
+      "title": "Tempo de resposta",
       "type": "timeseries",
       "datasource": {
         "type": "loki",
@@ -322,9 +780,186 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 16
+        "w": 8,
+        "x": 16,
+        "y": 2
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "quantile_over_time(0.5, {namespace=\"switchboard\", service=\"bff-dashboard\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | unwrap ms [$__auto]) by (service)",
+          "legendFormat": "p50",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "quantile_over_time(0.95, {namespace=\"switchboard\", service=\"bff-dashboard\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | unwrap ms [$__auto]) by (service)",
+          "legendFormat": "p95",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1009,
+      "title": "Rotas mais lentas (p95 no período)",
+      "type": "table",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "p95",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "service": true
+            },
+            "renameByName": {
+              "method": "Método",
+              "route": "Rota",
+              "status": "Status",
+              "Value": "p95"
+            }
+          }
+        }
+      ],
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "topk(10, quantile_over_time(0.95, {namespace=\"switchboard\", service=\"bff-dashboard\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | label_format route=`{{ regexReplaceAll \"/(flags|by-name)/[^/]+/environments\" (regexReplaceAll \"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\" (regexReplaceAll \"\\\\?.*\" .path \"\") \"{id}\") \"/$1/{nome}/environments\" }}` | unwrap ms [$__range]) by (method, route))",
+          "queryType": "instant",
+          "format": "table",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 1010,
+      "title": "Rotas com mais erros (4xx e 5xx no período)",
+      "type": "table",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Quantidade",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "service": true
+            },
+            "renameByName": {
+              "method": "Método",
+              "route": "Rota",
+              "status": "Status",
+              "Value": "Quantidade"
+            }
+          }
+        }
+      ],
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "topk(10, sum by (method, route, status) (count_over_time({namespace=\"switchboard\", service=\"bff-dashboard\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 400 | label_format route=`{{ regexReplaceAll \"/(flags|by-name)/[^/]+/environments\" (regexReplaceAll \"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\" (regexReplaceAll \"\\\\?.*\" .path \"\") \"{id}\") \"/$1/{nome}/environments\" }}` [$__range])))",
+          "queryType": "instant",
+          "format": "table",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 1011,
+      "title": "Linhas ERROR e WARN",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 10
       },
       "fieldConfig": {
         "defaults": {
@@ -342,11 +977,790 @@
       },
       "options": {
         "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "sum"
-          ]
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (level) (count_over_time({namespace=\"switchboard\", service=\"bff-dashboard\", level=~\"ERROR|WARN\"} [$__auto]))",
+          "legendFormat": "{{level}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1005,
+      "title": "Logins bloqueados (429)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 18
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({namespace=\"switchboard\", service=\"bff-dashboard\"} |= \"← POST /api/auth/login\" |= \"Status:429\" [$__auto]))",
+          "legendFormat": "bloqueados",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1019,
+      "type": "row",
+      "title": "api-gateway",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 26
+      },
+      "panels": []
+    },
+    {
+      "id": 1013,
+      "title": "Requisições por status",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 27
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"api-gateway\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` [$__auto]))",
+          "legendFormat": "{{status}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1014,
+      "title": "Taxa de erros 5xx",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 27
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 10
+          },
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "(sum(count_over_time({namespace=\"switchboard\", service=\"api-gateway\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 500 [$__auto])) or vector(0)) / sum(count_over_time({namespace=\"switchboard\", service=\"api-gateway\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` [$__auto]))",
+          "legendFormat": "5xx",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1015,
+      "title": "Tempo de resposta",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 27
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "quantile_over_time(0.5, {namespace=\"switchboard\", service=\"api-gateway\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | unwrap ms [$__auto]) by (service)",
+          "legendFormat": "p50",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "quantile_over_time(0.95, {namespace=\"switchboard\", service=\"api-gateway\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | unwrap ms [$__auto]) by (service)",
+          "legendFormat": "p95",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1016,
+      "title": "Rotas mais lentas (p95 no período)",
+      "type": "table",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 35
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "p95",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "service": true
+            },
+            "renameByName": {
+              "method": "Método",
+              "route": "Rota",
+              "status": "Status",
+              "Value": "p95"
+            }
+          }
+        }
+      ],
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "topk(10, quantile_over_time(0.95, {namespace=\"switchboard\", service=\"api-gateway\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | label_format route=`{{ regexReplaceAll \"/(flags|by-name)/[^/]+/environments\" (regexReplaceAll \"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\" (regexReplaceAll \"\\\\?.*\" .path \"\") \"{id}\") \"/$1/{nome}/environments\" }}` | unwrap ms [$__range]) by (method, route))",
+          "queryType": "instant",
+          "format": "table",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 1017,
+      "title": "Rotas com mais erros (4xx e 5xx no período)",
+      "type": "table",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 35
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Quantidade",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "service": true
+            },
+            "renameByName": {
+              "method": "Método",
+              "route": "Rota",
+              "status": "Status",
+              "Value": "Quantidade"
+            }
+          }
+        }
+      ],
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "topk(10, sum by (method, route, status) (count_over_time({namespace=\"switchboard\", service=\"api-gateway\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 400 | label_format route=`{{ regexReplaceAll \"/(flags|by-name)/[^/]+/environments\" (regexReplaceAll \"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\" (regexReplaceAll \"\\\\?.*\" .path \"\") \"{id}\") \"/$1/{nome}/environments\" }}` [$__range])))",
+          "queryType": "instant",
+          "format": "table",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 1018,
+      "title": "Linhas ERROR e WARN",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 35
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (level) (count_over_time({namespace=\"switchboard\", service=\"api-gateway\", level=~\"ERROR|WARN\"} [$__auto]))",
+          "legendFormat": "{{level}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1026,
+      "type": "row",
+      "title": "ms-auth",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 43
+      },
+      "panels": []
+    },
+    {
+      "id": 1020,
+      "title": "Requisições por status",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 44
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"ms-auth\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` [$__auto]))",
+          "legendFormat": "{{status}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1021,
+      "title": "Taxa de erros 5xx",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 44
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 10
+          },
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "(sum(count_over_time({namespace=\"switchboard\", service=\"ms-auth\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 500 [$__auto])) or vector(0)) / sum(count_over_time({namespace=\"switchboard\", service=\"ms-auth\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` [$__auto]))",
+          "legendFormat": "5xx",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1022,
+      "title": "Tempo de resposta",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 44
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "quantile_over_time(0.5, {namespace=\"switchboard\", service=\"ms-auth\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | unwrap ms [$__auto]) by (service)",
+          "legendFormat": "p50",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "quantile_over_time(0.95, {namespace=\"switchboard\", service=\"ms-auth\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | unwrap ms [$__auto]) by (service)",
+          "legendFormat": "p95",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1023,
+      "title": "Rotas mais lentas (p95 no período)",
+      "type": "table",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 52
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "p95",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "service": true
+            },
+            "renameByName": {
+              "method": "Método",
+              "route": "Rota",
+              "status": "Status",
+              "Value": "p95"
+            }
+          }
+        }
+      ],
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "topk(10, quantile_over_time(0.95, {namespace=\"switchboard\", service=\"ms-auth\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | label_format route=`{{ regexReplaceAll \"/(flags|by-name)/[^/]+/environments\" (regexReplaceAll \"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\" (regexReplaceAll \"\\\\?.*\" .path \"\") \"{id}\") \"/$1/{nome}/environments\" }}` | unwrap ms [$__range]) by (method, route))",
+          "queryType": "instant",
+          "format": "table",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 1024,
+      "title": "Rotas com mais erros (4xx e 5xx no período)",
+      "type": "table",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 52
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Quantidade",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "service": true
+            },
+            "renameByName": {
+              "method": "Método",
+              "route": "Rota",
+              "status": "Status",
+              "Value": "Quantidade"
+            }
+          }
+        }
+      ],
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "topk(10, sum by (method, route, status) (count_over_time({namespace=\"switchboard\", service=\"ms-auth\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 400 | label_format route=`{{ regexReplaceAll \"/(flags|by-name)/[^/]+/environments\" (regexReplaceAll \"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\" (regexReplaceAll \"\\\\?.*\" .path \"\") \"{id}\") \"/$1/{nome}/environments\" }}` [$__range])))",
+          "queryType": "instant",
+          "format": "table",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 1025,
+      "title": "Linhas ERROR e WARN",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 52
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (level) (count_over_time({namespace=\"switchboard\", service=\"ms-auth\", level=~\"ERROR|WARN\"} [$__auto]))",
+          "legendFormat": "{{level}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1001,
+      "title": "Logins",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 60
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
         },
         "tooltip": {
           "mode": "multi",
@@ -373,142 +1787,25 @@
           "expr": "sum(count_over_time({namespace=\"switchboard\", service=\"ms-auth\"} |= \"Login refused\" [$__auto]))",
           "legendFormat": "recusados",
           "queryType": "range"
-        },
-        {
-          "refId": "C",
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "expr": "sum(count_over_time({namespace=\"switchboard\", service=\"bff-dashboard\"} |= \"← POST /api/auth/login\" |= \"Status:429\" [$__auto]))",
-          "legendFormat": "bloqueados (429)",
-          "queryType": "range"
         }
       ]
     },
     {
-      "id": 7,
-      "title": "Rotas mais lentas (p95 no período)",
-      "type": "table",
-      "datasource": {
-        "type": "loki",
-        "uid": "loki"
-      },
+      "id": 1033,
+      "type": "row",
+      "title": "ms-workspace-management",
+      "collapsed": false,
       "gridPos": {
-        "h": 9,
-        "w": 12,
+        "h": 1,
+        "w": 24,
         "x": 0,
-        "y": 24
+        "y": 68
       },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ms"
-        },
-        "overrides": []
-      },
-      "options": {
-        "showHeader": true,
-        "sortBy": [
-          {
-            "displayName": "Value",
-            "desc": true
-          }
-        ]
-      },
-      "transformations": [
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true
-            },
-            "renameByName": {
-              "service": "Serviço",
-              "method": "Método",
-              "route": "Rota",
-              "status": "Status",
-              "Value": "p95"
-            }
-          }
-        }
-      ],
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "expr": "topk(10, quantile_over_time(0.95, {namespace=\"switchboard\", service=~\"$service\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | label_format route=`{{ regexReplaceAll \"/(flags|by-name)/[^/]+/environments\" (regexReplaceAll \"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\" (regexReplaceAll \"\\\\?.*\" .path \"\") \"{id}\") \"/$1/{nome}/environments\" }}` | unwrap ms [$__range]) by (service, method, route))",
-          "queryType": "instant",
-          "format": "table",
-          "instant": true
-        }
-      ]
+      "panels": []
     },
     {
-      "id": 8,
-      "title": "Rotas com mais erros (4xx e 5xx no período)",
-      "type": "table",
-      "datasource": {
-        "type": "loki",
-        "uid": "loki"
-      },
-      "gridPos": {
-        "h": 9,
-        "w": 12,
-        "x": 12,
-        "y": 24
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "showHeader": true,
-        "sortBy": [
-          {
-            "displayName": "Value",
-            "desc": true
-          }
-        ]
-      },
-      "transformations": [
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true
-            },
-            "renameByName": {
-              "service": "Serviço",
-              "method": "Método",
-              "route": "Rota",
-              "status": "Status",
-              "Value": "Quantidade"
-            }
-          }
-        }
-      ],
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "expr": "topk(10, sum by (service, method, route, status) (count_over_time({namespace=\"switchboard\", service=~\"$service\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 400 | label_format route=`{{ regexReplaceAll \"/(flags|by-name)/[^/]+/environments\" (regexReplaceAll \"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\" (regexReplaceAll \"\\\\?.*\" .path \"\") \"{id}\") \"/$1/{nome}/environments\" }}` [$__range])))",
-          "queryType": "instant",
-          "format": "table",
-          "instant": true
-        }
-      ]
-    },
-    {
-      "id": 9,
-      "title": "E-mails de convite",
+      "id": 1027,
+      "title": "Requisições por status",
       "type": "timeseries",
       "datasource": {
         "type": "loki",
@@ -516,9 +1813,9 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
+        "w": 8,
         "x": 0,
-        "y": 33
+        "y": 69
       },
       "fieldConfig": {
         "defaults": {
@@ -536,11 +1833,335 @@
       },
       "options": {
         "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "sum"
-          ]
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"ms-workspace-management\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` [$__auto]))",
+          "legendFormat": "{{status}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1028,
+      "title": "Taxa de erros 5xx",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 69
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 10
+          },
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "(sum(count_over_time({namespace=\"switchboard\", service=\"ms-workspace-management\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 500 [$__auto])) or vector(0)) / sum(count_over_time({namespace=\"switchboard\", service=\"ms-workspace-management\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` [$__auto]))",
+          "legendFormat": "5xx",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1029,
+      "title": "Tempo de resposta",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 69
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "quantile_over_time(0.5, {namespace=\"switchboard\", service=\"ms-workspace-management\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | unwrap ms [$__auto]) by (service)",
+          "legendFormat": "p50",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "quantile_over_time(0.95, {namespace=\"switchboard\", service=\"ms-workspace-management\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | unwrap ms [$__auto]) by (service)",
+          "legendFormat": "p95",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1030,
+      "title": "Rotas mais lentas (p95 no período)",
+      "type": "table",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 77
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "p95",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "service": true
+            },
+            "renameByName": {
+              "method": "Método",
+              "route": "Rota",
+              "status": "Status",
+              "Value": "p95"
+            }
+          }
+        }
+      ],
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "topk(10, quantile_over_time(0.95, {namespace=\"switchboard\", service=\"ms-workspace-management\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | label_format route=`{{ regexReplaceAll \"/(flags|by-name)/[^/]+/environments\" (regexReplaceAll \"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\" (regexReplaceAll \"\\\\?.*\" .path \"\") \"{id}\") \"/$1/{nome}/environments\" }}` | unwrap ms [$__range]) by (method, route))",
+          "queryType": "instant",
+          "format": "table",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 1031,
+      "title": "Rotas com mais erros (4xx e 5xx no período)",
+      "type": "table",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 77
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Quantidade",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "service": true
+            },
+            "renameByName": {
+              "method": "Método",
+              "route": "Rota",
+              "status": "Status",
+              "Value": "Quantidade"
+            }
+          }
+        }
+      ],
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "topk(10, sum by (method, route, status) (count_over_time({namespace=\"switchboard\", service=\"ms-workspace-management\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 400 | label_format route=`{{ regexReplaceAll \"/(flags|by-name)/[^/]+/environments\" (regexReplaceAll \"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\" (regexReplaceAll \"\\\\?.*\" .path \"\") \"{id}\") \"/$1/{nome}/environments\" }}` [$__range])))",
+          "queryType": "instant",
+          "format": "table",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 1032,
+      "title": "Linhas ERROR e WARN",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 77
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (level) (count_over_time({namespace=\"switchboard\", service=\"ms-workspace-management\", level=~\"ERROR|WARN\"} [$__auto]))",
+          "legendFormat": "{{level}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1002,
+      "title": "E-mails de convite",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 85
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
         },
         "tooltip": {
           "mode": "multi",
@@ -581,8 +2202,8 @@
       ]
     },
     {
-      "id": 10,
-      "title": "Erros nos logs (ERROR) e fila de eventos parada",
+      "id": 1003,
+      "title": "Fila de eventos parada",
       "type": "timeseries",
       "datasource": {
         "type": "loki",
@@ -590,9 +2211,9 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 33
+        "w": 8,
+        "x": 8,
+        "y": 85
       },
       "fieldConfig": {
         "defaults": {
@@ -610,11 +2231,8 @@
       },
       "options": {
         "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "calcs": [
-            "sum"
-          ]
+          "displayMode": "list",
+          "placement": "bottom"
         },
         "tooltip": {
           "mode": "multi",
@@ -628,8 +2246,167 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (service) (count_over_time({namespace=\"switchboard\", service=~\"$service\", level=\"ERROR\"} [$__auto]))",
-          "legendFormat": "{{service}} ERROR",
+          "expr": "sum(count_over_time({namespace=\"switchboard\", service=\"ms-workspace-management\"} |= \"Event relay stopped\" [$__auto]))",
+          "legendFormat": "tentativas sem sucesso",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1040,
+      "type": "row",
+      "title": "ms-feature-flags",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 93
+      },
+      "panels": []
+    },
+    {
+      "id": 1034,
+      "title": "Requisições por status",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 94
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"ms-feature-flags\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` [$__auto]))",
+          "legendFormat": "{{status}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1035,
+      "title": "Taxa de erros 5xx",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 94
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 10
+          },
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "(sum(count_over_time({namespace=\"switchboard\", service=\"ms-feature-flags\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 500 [$__auto])) or vector(0)) / sum(count_over_time({namespace=\"switchboard\", service=\"ms-feature-flags\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` [$__auto]))",
+          "legendFormat": "5xx",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1036,
+      "title": "Tempo de resposta",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 94
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "quantile_over_time(0.5, {namespace=\"switchboard\", service=\"ms-feature-flags\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | unwrap ms [$__auto]) by (service)",
+          "legendFormat": "p50",
           "queryType": "range"
         },
         {
@@ -638,8 +2415,570 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (service) (count_over_time({namespace=\"switchboard\", service=~\"$service\"} |= \"Event relay stopped\" [$__auto]))",
-          "legendFormat": "{{service}} fila parada",
+          "expr": "quantile_over_time(0.95, {namespace=\"switchboard\", service=\"ms-feature-flags\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | unwrap ms [$__auto]) by (service)",
+          "legendFormat": "p95",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1037,
+      "title": "Rotas mais lentas (p95 no período)",
+      "type": "table",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 102
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "p95",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "service": true
+            },
+            "renameByName": {
+              "method": "Método",
+              "route": "Rota",
+              "status": "Status",
+              "Value": "p95"
+            }
+          }
+        }
+      ],
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "topk(10, quantile_over_time(0.95, {namespace=\"switchboard\", service=\"ms-feature-flags\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | label_format route=`{{ regexReplaceAll \"/(flags|by-name)/[^/]+/environments\" (regexReplaceAll \"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\" (regexReplaceAll \"\\\\?.*\" .path \"\") \"{id}\") \"/$1/{nome}/environments\" }}` | unwrap ms [$__range]) by (method, route))",
+          "queryType": "instant",
+          "format": "table",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 1038,
+      "title": "Rotas com mais erros (4xx e 5xx no período)",
+      "type": "table",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 102
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Quantidade",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "service": true
+            },
+            "renameByName": {
+              "method": "Método",
+              "route": "Rota",
+              "status": "Status",
+              "Value": "Quantidade"
+            }
+          }
+        }
+      ],
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "topk(10, sum by (method, route, status) (count_over_time({namespace=\"switchboard\", service=\"ms-feature-flags\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 400 | label_format route=`{{ regexReplaceAll \"/(flags|by-name)/[^/]+/environments\" (regexReplaceAll \"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\" (regexReplaceAll \"\\\\?.*\" .path \"\") \"{id}\") \"/$1/{nome}/environments\" }}` [$__range])))",
+          "queryType": "instant",
+          "format": "table",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 1039,
+      "title": "Linhas ERROR e WARN",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 102
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (level) (count_over_time({namespace=\"switchboard\", service=\"ms-feature-flags\", level=~\"ERROR|WARN\"} [$__auto]))",
+          "legendFormat": "{{level}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1004,
+      "title": "Fila de eventos parada",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 110
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({namespace=\"switchboard\", service=\"ms-feature-flags\"} |= \"Event relay stopped\" [$__auto]))",
+          "legendFormat": "tentativas sem sucesso",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1047,
+      "type": "row",
+      "title": "ms-audit",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 118
+      },
+      "panels": []
+    },
+    {
+      "id": 1041,
+      "title": "Requisições por status",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 119
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"ms-audit\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` [$__auto]))",
+          "legendFormat": "{{status}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1042,
+      "title": "Taxa de erros 5xx",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 119
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 10
+          },
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "(sum(count_over_time({namespace=\"switchboard\", service=\"ms-audit\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 500 [$__auto])) or vector(0)) / sum(count_over_time({namespace=\"switchboard\", service=\"ms-audit\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` [$__auto]))",
+          "legendFormat": "5xx",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1043,
+      "title": "Tempo de resposta",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 119
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "quantile_over_time(0.5, {namespace=\"switchboard\", service=\"ms-audit\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | unwrap ms [$__auto]) by (service)",
+          "legendFormat": "p50",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "quantile_over_time(0.95, {namespace=\"switchboard\", service=\"ms-audit\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | unwrap ms [$__auto]) by (service)",
+          "legendFormat": "p95",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1044,
+      "title": "Rotas mais lentas (p95 no período)",
+      "type": "table",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 127
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "p95",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "service": true
+            },
+            "renameByName": {
+              "method": "Método",
+              "route": "Rota",
+              "status": "Status",
+              "Value": "p95"
+            }
+          }
+        }
+      ],
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "topk(10, quantile_over_time(0.95, {namespace=\"switchboard\", service=\"ms-audit\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | label_format route=`{{ regexReplaceAll \"/(flags|by-name)/[^/]+/environments\" (regexReplaceAll \"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\" (regexReplaceAll \"\\\\?.*\" .path \"\") \"{id}\") \"/$1/{nome}/environments\" }}` | unwrap ms [$__range]) by (method, route))",
+          "queryType": "instant",
+          "format": "table",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 1045,
+      "title": "Rotas com mais erros (4xx e 5xx no período)",
+      "type": "table",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 127
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Quantidade",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "service": true
+            },
+            "renameByName": {
+              "method": "Método",
+              "route": "Rota",
+              "status": "Status",
+              "Value": "Quantidade"
+            }
+          }
+        }
+      ],
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "topk(10, sum by (method, route, status) (count_over_time({namespace=\"switchboard\", service=\"ms-audit\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 400 | label_format route=`{{ regexReplaceAll \"/(flags|by-name)/[^/]+/environments\" (regexReplaceAll \"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\" (regexReplaceAll \"\\\\?.*\" .path \"\") \"{id}\") \"/$1/{nome}/environments\" }}` [$__range])))",
+          "queryType": "instant",
+          "format": "table",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 1046,
+      "title": "Linhas ERROR e WARN",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 127
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (level) (count_over_time({namespace=\"switchboard\", service=\"ms-audit\", level=~\"ERROR|WARN\"} [$__auto]))",
+          "legendFormat": "{{level}}",
           "queryType": "range"
         }
       ]

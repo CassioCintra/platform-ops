@@ -22,12 +22,10 @@ spec:
           ports: [{name: http, containerPort: 8082}]
           readinessProbe:
             httpGet: {path: /users/v1/actuator/health, port: http}
+          envFrom:
+            - configMapRef: {name: ms-workspace-management-unset}
           env:
-            - {name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://postgres:5432/ms_workspace_management"}
-            - {name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI, value: "http://ms-auth:9000"}
-            - {name: SPRING_KAFKA_BOOTSTRAPSERVERS, value: "kafka:9092"}
-            - {name: MS_AUTH_URL, value: "http://ms-auth:9000"}
-            - {name: FEATURE_FLAGS_URL, value: "http://ms-feature-flags:8081/feature-flag/v1"}
-            - {name: SPRING_APPLICATION_JSON, value: '{"spring.mail.host":"mailpit","spring.mail.port":1025,"spring.mail.properties":{"mail.smtp.auth":"false","mail.smtp.ssl.enable":"false"}}'}
             - name: MS_AUTH_CLIENT_SECRET
               valueFrom: {secretKeyRef: {name: switchboard, key: MS_WORKSPACE_MANAGEMENT_CLIENT_SECRET}}
+            - name: EMAIL_API_KEY
+              valueFrom: {secretKeyRef: {name: switchboard, key: EMAIL_API_KEY, optional: true}}

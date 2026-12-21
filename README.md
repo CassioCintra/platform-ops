@@ -118,10 +118,13 @@ Requer `k3d`, `kubectl` e `openssl`.
 | | dev | prod |
 |---|---|---|
 | Gateway | `http://localhost:8092` | `http://localhost:8090` |
-| Dashboard | `http://localhost:8098` | `http://localhost:8096` |
+| Dashboard | `http://localhost:8098` | `http://app.switchboard.io` |
 | BFF do dashboard | `http://localhost:8095` | `http://localhost:8093` |
 | Microsserviços e gateway | `switchboard-dev` | `switchboard` |
-| Postgres, Kafka, Redis, Consul e Mailpit | `switchboard-dev-infra` | `switchboard-infra` |
+| Postgres, Kafka, Redis e Consul (Mailpit só em dev) | `switchboard-dev-infra` | `switchboard-infra` |
+| E-mails | Mailpit | Resend |
+
+O dashboard de prod responde na porta 80 com o nome `app.switchboard.io`, o mesmo dos links dos e-mails. Para o nome funcionar na máquina, acrescente-o à linha do `127.0.0.1` no `/etc/hosts` (`127.0.0.1 localhost app.switchboard.io`). Ele também abre em `http://localhost:8096`, mas o BFF só aceita login vindo de `http://app.switchboard.io`.
 
 Cada ambiente tem os próprios dados, senhas e chave de assinatura. Eles não têm relação com os ambientes
 `dev`, `staging` e `prod` das flags, que existem dentro de cada um.
@@ -135,6 +138,7 @@ Cada ambiente tem os próprios dados, senhas e chave de assinatura. Eles não t�
 | `./scripts/cluster/observability.sh` | Instala ou atualiza o Grafana e o Loki |
 | `./scripts/cluster/open-jenkins-grafana.sh` | Mostra as senhas do Jenkins e do Grafana e abre os dois no navegador, até o Ctrl+C |
 | `./scripts/cluster/credentials.sh` | Pede os tokens do Docker Hub e do GitHub e os guarda para os releases |
+| `./scripts/cluster/email-key.sh` | Pede a chave de API do Resend, guarda no Secret do ambiente e reinicia o `ms-workspace-management` |
 | `./scripts/cluster/e2e.sh [imagem...]` | Teste ponta a ponta em uma cópia temporária, trocando só as imagens informadas (`KEEP=1` a mantém) |
 | `k3d cluster stop switchboard` / `start` | Desliga e liga, mantendo os dados |
 | `./scripts/cluster/delete.sh` | Apaga o cluster e os dados, com confirmação |

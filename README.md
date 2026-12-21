@@ -133,6 +133,7 @@ Cada ambiente tem os próprios dados, senhas e chave de assinatura. Eles não t�
 | `./scripts/cluster/apply.sh` | Reaplica os manifestos com as imagens que já estão rodando |
 | `./scripts/cluster/jenkins.sh` | Instala ou atualiza o Jenkins |
 | `./scripts/cluster/observability.sh` | Instala ou atualiza o Grafana e o Loki |
+| `./scripts/cluster/open-jenkins-grafana.sh` | Mostra as senhas do Jenkins e do Grafana e abre os dois no navegador, até o Ctrl+C |
 | `./scripts/cluster/credentials.sh` | Pede os tokens do Docker Hub e do GitHub e os guarda para os releases |
 | `./scripts/cluster/e2e.sh [imagem...]` | Teste ponta a ponta em uma cópia temporária, trocando só as imagens informadas (`KEEP=1` a mantém) |
 | `k3d cluster stop switchboard` / `start` | Desliga e liga, mantendo os dados |

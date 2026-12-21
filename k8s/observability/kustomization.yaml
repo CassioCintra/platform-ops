@@ -20,6 +20,9 @@ configMapGenerator:
   - name: grafana-providers
     namespace: observability
     files: [dashboards.yaml]
+  - name: grafana-alerting
+    namespace: observability
+    files: [alerting.yaml]
   - name: grafana-dashboards
     namespace: observability
     files: [dashboards/requests.json, dashboards/traffic.json]

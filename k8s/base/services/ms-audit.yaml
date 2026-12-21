@@ -14,7 +14,9 @@ metadata:
 spec:
   selector: {matchLabels: {app: ms-audit}}
   template:
-    metadata: {labels: {app: ms-audit}}
+    metadata:
+      labels: {app: ms-audit}
+      annotations: {prometheus.io/scrape: "true", prometheus.io/path: /audit/v1/actuator/prometheus}
     spec:
       containers:
         - name: app

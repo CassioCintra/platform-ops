@@ -47,13 +47,13 @@ loki.process "switchboard" {
       max_wait_time = "3s"
     }
     stage.regex {
-      expression = "^\\S+ \\S+ \\[(?P<correlator>[^\\]]*)\\] (?P<level>[A-Z]+)\\s"
+      expression = "^\\S+ \\S+ \\[(?P<correlator>[^\\]]*)\\] (?:\\[(?P<trace_id>[0-9a-f]*)\\] )?(?P<level>[A-Z]+)\\s"
     }
     stage.labels {
       values = { level = "" }
     }
     stage.structured_metadata {
-      values = { correlator = "" }
+      values = { correlator = "", trace_id = "" }
     }
   }
 }

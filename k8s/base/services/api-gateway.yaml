@@ -15,7 +15,9 @@ metadata:
 spec:
   selector: {matchLabels: {app: api-gateway}}
   template:
-    metadata: {labels: {app: api-gateway}}
+    metadata:
+      labels: {app: api-gateway}
+      annotations: {prometheus.io/scrape: "true", prometheus.io/path: /actuator/prometheus}
     spec:
       containers:
         - name: app

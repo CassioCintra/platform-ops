@@ -15,7 +15,9 @@ metadata:
 spec:
   selector: {matchLabels: {app: bff-dashboard}}
   template:
-    metadata: {labels: {app: bff-dashboard}}
+    metadata:
+      labels: {app: bff-dashboard}
+      annotations: {prometheus.io/scrape: "true", prometheus.io/path: /metrics}
     spec:
       containers:
         - name: app

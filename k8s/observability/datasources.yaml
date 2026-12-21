@@ -6,3 +6,29 @@ datasources:
     access: proxy
     url: http://loki:3100
     isDefault: true
+    jsonData:
+      derivedFields:
+        - name: Trace
+          matcherType: label
+          matcherRegex: trace_id
+          datasourceUid: tempo
+          url: $${__value.raw}
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    jsonData: {timeInterval: 30s}
+  - name: Tempo
+    uid: tempo
+    type: tempo
+    access: proxy
+    url: http://tempo:3200
+    jsonData:
+      tracesToLogsV2:
+        datasourceUid: loki
+        customQuery: true
+        query: '{namespace="switchboard"} | trace_id="$${__trace.traceId}"'
+        spanStartTimeShift: -5m
+        spanEndTimeShift: 5m
+      nodeGraph: {enabled: true}

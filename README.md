@@ -139,6 +139,7 @@ Cada ambiente tem os próprios dados, senhas e chave de assinatura. Eles não t�
 | `./scripts/cluster/open-jenkins-grafana.sh` | Mostra as senhas do Jenkins e do Grafana e abre os dois no navegador, até o Ctrl+C |
 | `./scripts/cluster/credentials.sh` | Pede os tokens do Docker Hub e do GitHub e os guarda para os releases |
 | `./scripts/cluster/email-key.sh` | Pede a chave de API do Resend, guarda no Secret do ambiente e reinicia o `ms-workspace-management` |
+| `./scripts/cluster/user-ids.sh <versão do ms-auth>` | Virada do `sub` para o UUID: tira o dashboard do ar, espera o ms-auth informado, troca nome de usuário por UUID nos bancos do workspace e da auditoria, apaga as sessões e volta o dashboard |
 | `./scripts/cluster/e2e.sh [imagem...]` | Teste ponta a ponta em uma cópia temporária, trocando só as imagens informadas (`KEEP=1` a mantém) |
 | `k3d cluster stop switchboard` / `start` | Desliga e liga, mantendo os dados |
 | `./scripts/cluster/delete.sh` | Apaga o cluster e os dados, com confirmação |

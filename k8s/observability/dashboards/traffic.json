@@ -672,8 +672,8 @@
       "panels": []
     },
     {
-      "id": 1006,
-      "title": "Requisições por status",
+      "id": 1048,
+      "title": "Sucesso (2xx e 3xx)",
       "type": "timeseries",
       "datasource": {
         "type": "loki",
@@ -695,6 +695,10 @@
             "stacking": {
               "mode": "normal"
             }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "green"
           }
         },
         "overrides": []
@@ -716,7 +720,117 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"bff-dashboard\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` [$__auto]))",
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"bff-dashboard\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 200 | status < 400 [$__auto]))",
+          "legendFormat": "{{status}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1049,
+      "title": "Recusas (4xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 2
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"bff-dashboard\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 400 | status < 500 [$__auto]))",
+          "legendFormat": "{{status}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1050,
+      "title": "Erros (5xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 2
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"bff-dashboard\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 500 [$__auto]))",
           "legendFormat": "{{status}}",
           "queryType": "range"
         }
@@ -733,8 +847,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 8,
-        "y": 2
+        "x": 0,
+        "y": 10
       },
       "fieldConfig": {
         "defaults": {
@@ -781,8 +895,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 16,
-        "y": 2
+        "x": 8,
+        "y": 10
       },
       "fieldConfig": {
         "defaults": {
@@ -838,7 +952,7 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 0,
+        "x": 16,
         "y": 10
       },
       "fieldConfig": {
@@ -898,8 +1012,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 8,
-        "y": 10
+        "x": 0,
+        "y": 18
       },
       "fieldConfig": {
         "defaults": {
@@ -958,8 +1072,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 16,
-        "y": 10
+        "x": 8,
+        "y": 18
       },
       "fieldConfig": {
         "defaults": {
@@ -1009,7 +1123,7 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 0,
+        "x": 16,
         "y": 18
       },
       "fieldConfig": {
@@ -1063,8 +1177,8 @@
       "panels": []
     },
     {
-      "id": 1013,
-      "title": "Requisições por status",
+      "id": 1051,
+      "title": "Sucesso (2xx e 3xx)",
       "type": "timeseries",
       "datasource": {
         "type": "loki",
@@ -1086,6 +1200,10 @@
             "stacking": {
               "mode": "normal"
             }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "green"
           }
         },
         "overrides": []
@@ -1107,7 +1225,117 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"api-gateway\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` [$__auto]))",
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"api-gateway\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 200 | status < 400 [$__auto]))",
+          "legendFormat": "{{status}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1052,
+      "title": "Recusas (4xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 27
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"api-gateway\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 400 | status < 500 [$__auto]))",
+          "legendFormat": "{{status}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1053,
+      "title": "Erros (5xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 27
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"api-gateway\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 500 [$__auto]))",
           "legendFormat": "{{status}}",
           "queryType": "range"
         }
@@ -1124,8 +1352,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 8,
-        "y": 27
+        "x": 0,
+        "y": 35
       },
       "fieldConfig": {
         "defaults": {
@@ -1172,8 +1400,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 16,
-        "y": 27
+        "x": 8,
+        "y": 35
       },
       "fieldConfig": {
         "defaults": {
@@ -1229,7 +1457,7 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 0,
+        "x": 16,
         "y": 35
       },
       "fieldConfig": {
@@ -1289,8 +1517,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 8,
-        "y": 35
+        "x": 0,
+        "y": 43
       },
       "fieldConfig": {
         "defaults": {
@@ -1349,8 +1577,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 16,
-        "y": 35
+        "x": 8,
+        "y": 43
       },
       "fieldConfig": {
         "defaults": {
@@ -1398,13 +1626,13 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 43
+        "y": 51
       },
       "panels": []
     },
     {
-      "id": 1020,
-      "title": "Requisições por status",
+      "id": 1054,
+      "title": "Sucesso (2xx e 3xx)",
       "type": "timeseries",
       "datasource": {
         "type": "loki",
@@ -1414,7 +1642,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 44
+        "y": 52
       },
       "fieldConfig": {
         "defaults": {
@@ -1426,6 +1654,10 @@
             "stacking": {
               "mode": "normal"
             }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "green"
           }
         },
         "overrides": []
@@ -1447,7 +1679,117 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"ms-auth\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` [$__auto]))",
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"ms-auth\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 200 | status < 400 [$__auto]))",
+          "legendFormat": "{{status}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1055,
+      "title": "Recusas (4xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 52
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"ms-auth\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 400 | status < 500 [$__auto]))",
+          "legendFormat": "{{status}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1056,
+      "title": "Erros (5xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 52
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"ms-auth\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 500 [$__auto]))",
           "legendFormat": "{{status}}",
           "queryType": "range"
         }
@@ -1464,8 +1806,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 8,
-        "y": 44
+        "x": 0,
+        "y": 60
       },
       "fieldConfig": {
         "defaults": {
@@ -1512,8 +1854,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 16,
-        "y": 44
+        "x": 8,
+        "y": 60
       },
       "fieldConfig": {
         "defaults": {
@@ -1569,8 +1911,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 0,
-        "y": 52
+        "x": 16,
+        "y": 60
       },
       "fieldConfig": {
         "defaults": {
@@ -1629,8 +1971,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 8,
-        "y": 52
+        "x": 0,
+        "y": 68
       },
       "fieldConfig": {
         "defaults": {
@@ -1689,8 +2031,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 16,
-        "y": 52
+        "x": 8,
+        "y": 68
       },
       "fieldConfig": {
         "defaults": {
@@ -1740,8 +2082,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 0,
-        "y": 60
+        "x": 16,
+        "y": 68
       },
       "fieldConfig": {
         "defaults": {
@@ -1799,13 +2141,13 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 68
+        "y": 76
       },
       "panels": []
     },
     {
-      "id": 1027,
-      "title": "Requisições por status",
+      "id": 1057,
+      "title": "Sucesso (2xx e 3xx)",
       "type": "timeseries",
       "datasource": {
         "type": "loki",
@@ -1815,7 +2157,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 69
+        "y": 77
       },
       "fieldConfig": {
         "defaults": {
@@ -1827,6 +2169,10 @@
             "stacking": {
               "mode": "normal"
             }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "green"
           }
         },
         "overrides": []
@@ -1848,7 +2194,117 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"ms-workspace-management\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` [$__auto]))",
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"ms-workspace-management\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 200 | status < 400 [$__auto]))",
+          "legendFormat": "{{status}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1058,
+      "title": "Recusas (4xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 77
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"ms-workspace-management\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 400 | status < 500 [$__auto]))",
+          "legendFormat": "{{status}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1059,
+      "title": "Erros (5xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 77
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"ms-workspace-management\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 500 [$__auto]))",
           "legendFormat": "{{status}}",
           "queryType": "range"
         }
@@ -1865,8 +2321,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 8,
-        "y": 69
+        "x": 0,
+        "y": 85
       },
       "fieldConfig": {
         "defaults": {
@@ -1913,8 +2369,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 16,
-        "y": 69
+        "x": 8,
+        "y": 85
       },
       "fieldConfig": {
         "defaults": {
@@ -1970,8 +2426,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 0,
-        "y": 77
+        "x": 16,
+        "y": 85
       },
       "fieldConfig": {
         "defaults": {
@@ -2030,8 +2486,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 8,
-        "y": 77
+        "x": 0,
+        "y": 93
       },
       "fieldConfig": {
         "defaults": {
@@ -2090,8 +2546,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 16,
-        "y": 77
+        "x": 8,
+        "y": 93
       },
       "fieldConfig": {
         "defaults": {
@@ -2141,8 +2597,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 0,
-        "y": 85
+        "x": 16,
+        "y": 93
       },
       "fieldConfig": {
         "defaults": {
@@ -2212,8 +2668,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 8,
-        "y": 85
+        "x": 0,
+        "y": 101
       },
       "fieldConfig": {
         "defaults": {
@@ -2261,13 +2717,13 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 93
+        "y": 109
       },
       "panels": []
     },
     {
-      "id": 1034,
-      "title": "Requisições por status",
+      "id": 1060,
+      "title": "Sucesso (2xx e 3xx)",
       "type": "timeseries",
       "datasource": {
         "type": "loki",
@@ -2277,7 +2733,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 94
+        "y": 110
       },
       "fieldConfig": {
         "defaults": {
@@ -2289,6 +2745,10 @@
             "stacking": {
               "mode": "normal"
             }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "green"
           }
         },
         "overrides": []
@@ -2310,7 +2770,117 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"ms-feature-flags\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` [$__auto]))",
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"ms-feature-flags\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 200 | status < 400 [$__auto]))",
+          "legendFormat": "{{status}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1061,
+      "title": "Recusas (4xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 110
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"ms-feature-flags\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 400 | status < 500 [$__auto]))",
+          "legendFormat": "{{status}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1062,
+      "title": "Erros (5xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 110
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"ms-feature-flags\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 500 [$__auto]))",
           "legendFormat": "{{status}}",
           "queryType": "range"
         }
@@ -2327,8 +2897,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 8,
-        "y": 94
+        "x": 0,
+        "y": 118
       },
       "fieldConfig": {
         "defaults": {
@@ -2375,8 +2945,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 16,
-        "y": 94
+        "x": 8,
+        "y": 118
       },
       "fieldConfig": {
         "defaults": {
@@ -2432,8 +3002,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 0,
-        "y": 102
+        "x": 16,
+        "y": 118
       },
       "fieldConfig": {
         "defaults": {
@@ -2492,8 +3062,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 8,
-        "y": 102
+        "x": 0,
+        "y": 126
       },
       "fieldConfig": {
         "defaults": {
@@ -2552,8 +3122,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 16,
-        "y": 102
+        "x": 8,
+        "y": 126
       },
       "fieldConfig": {
         "defaults": {
@@ -2603,8 +3173,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 0,
-        "y": 110
+        "x": 16,
+        "y": 126
       },
       "fieldConfig": {
         "defaults": {
@@ -2652,13 +3222,13 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 118
+        "y": 134
       },
       "panels": []
     },
     {
-      "id": 1041,
-      "title": "Requisições por status",
+      "id": 1063,
+      "title": "Sucesso (2xx e 3xx)",
       "type": "timeseries",
       "datasource": {
         "type": "loki",
@@ -2668,7 +3238,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 119
+        "y": 135
       },
       "fieldConfig": {
         "defaults": {
@@ -2680,6 +3250,10 @@
             "stacking": {
               "mode": "normal"
             }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "green"
           }
         },
         "overrides": []
@@ -2701,7 +3275,117 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"ms-audit\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` [$__auto]))",
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"ms-audit\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 200 | status < 400 [$__auto]))",
+          "legendFormat": "{{status}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1064,
+      "title": "Recusas (4xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 135
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"ms-audit\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 400 | status < 500 [$__auto]))",
+          "legendFormat": "{{status}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 1065,
+      "title": "Erros (5xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 135
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (status) (count_over_time({namespace=\"switchboard\", service=\"ms-audit\"} |= \"← \" | regexp `← (?P<method>[A-Z]+) (?P<path>\\S+) \\[Status:(?P<status>\\d{3}) \\| (?P<ms>\\d+)ms\\]` | status >= 500 [$__auto]))",
           "legendFormat": "{{status}}",
           "queryType": "range"
         }
@@ -2718,8 +3402,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 8,
-        "y": 119
+        "x": 0,
+        "y": 143
       },
       "fieldConfig": {
         "defaults": {
@@ -2766,8 +3450,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 16,
-        "y": 119
+        "x": 8,
+        "y": 143
       },
       "fieldConfig": {
         "defaults": {
@@ -2823,8 +3507,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 0,
-        "y": 127
+        "x": 16,
+        "y": 143
       },
       "fieldConfig": {
         "defaults": {
@@ -2883,8 +3567,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 8,
-        "y": 127
+        "x": 0,
+        "y": 151
       },
       "fieldConfig": {
         "defaults": {
@@ -2943,8 +3627,8 @@
       "gridPos": {
         "h": 8,
         "w": 8,
-        "x": 16,
-        "y": 127
+        "x": 8,
+        "y": 151
       },
       "fieldConfig": {
         "defaults": {

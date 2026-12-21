@@ -28,6 +28,11 @@ until [ "$(count ms_workspace_management 'SELECT count(*) FROM event_outbox')" =
 done
 sleep 15
 
+until [ "$(count ms_audit "SELECT count(*) FROM information_schema.columns WHERE table_name = 'audit_events' AND column_name = 'actor_name'")" = 1 ]; do
+    echo "Esperando o ms-audit com a coluna actor_name (0.5.0 ou depois)."
+    sleep 20
+done
+
 users=$(psql -d ms_auth -c "COPY (SELECT username, id, full_name FROM users) TO STDOUT WITH CSV")
 
 convert() { # convert <banco> <comandos SQL que usam a tabela user_ids>

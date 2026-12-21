@@ -136,6 +136,7 @@ Cada ambiente tem os próprios dados, senhas e chave de assinatura. Eles não t�
 | `./scripts/cluster/apply.sh` | Reaplica os manifestos com as imagens que já estão rodando e as variáveis da `main` (ou da `development`, em dev) |
 | `./scripts/cluster/jenkins.sh` | Instala ou atualiza o Jenkins |
 | `./scripts/cluster/observability.sh` | Instala ou atualiza o Grafana e o Loki |
+| `./scripts/cluster/alerts-email.sh <e-mail>` | Liga os avisos do Grafana por e-mail (usa a chave do Resend do Secret `switchboard`) |
 | `./scripts/cluster/open-jenkins-grafana.sh` | Mostra as senhas do Jenkins e do Grafana e abre os dois no navegador, até o Ctrl+C |
 | `./scripts/cluster/credentials.sh` | Pede os tokens do Docker Hub e do GitHub e os guarda para os releases |
 | `./scripts/cluster/email-key.sh` | Pede a chave de API do Resend, guarda no Secret do ambiente e reinicia o `ms-workspace-management` |

@@ -752,8 +752,8 @@
       "panels": []
     },
     {
-      "id": 1001,
-      "title": "Requisições por segundo",
+      "id": 1061,
+      "title": "Sucesso (2xx e 3xx)",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -775,6 +775,10 @@
             "stacking": {
               "mode": "normal"
             }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "green"
           }
         },
         "overrides": []
@@ -796,7 +800,115 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"ms-auth\", uri!~\"/actuator.*|/metrics|/health\"}[$__rate_interval]))",
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"ms-auth\", uri!~\"/actuator.*|/metrics|/health\", status=~\"[23]..\"}[$__rate_interval]))",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 1062,
+      "title": "Recusas (4xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 8,
+        "y": 2
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"ms-auth\", uri!~\"/actuator.*|/metrics|/health\", status=~\"4..\"}[$__rate_interval]))",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 1063,
+      "title": "Erros (5xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 2
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"ms-auth\", uri!~\"/actuator.*|/metrics|/health\", status=~\"5..\"}[$__rate_interval]))",
           "legendFormat": "{{status}}"
         }
       ]
@@ -812,8 +924,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 8,
-        "y": 2
+        "x": 0,
+        "y": 9
       },
       "fieldConfig": {
         "defaults": {
@@ -876,8 +988,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 16,
-        "y": 2
+        "x": 8,
+        "y": 9
       },
       "fieldConfig": {
         "defaults": {
@@ -961,7 +1073,7 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 0,
+        "x": 16,
         "y": 9
       },
       "fieldConfig": {
@@ -1007,8 +1119,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 8,
-        "y": 9
+        "x": 0,
+        "y": 16
       },
       "fieldConfig": {
         "defaults": {
@@ -1092,8 +1204,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 16,
-        "y": 9
+        "x": 8,
+        "y": 16
       },
       "fieldConfig": {
         "defaults": {
@@ -1138,7 +1250,7 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 0,
+        "x": 16,
         "y": 16
       },
       "fieldConfig": {
@@ -1202,8 +1314,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 8,
-        "y": 16
+        "x": 0,
+        "y": 23
       },
       "fieldConfig": {
         "defaults": {
@@ -1246,13 +1358,13 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 23
+        "y": 30
       },
       "panels": []
     },
     {
-      "id": 1010,
-      "title": "Requisições por segundo",
+      "id": 1064,
+      "title": "Sucesso (2xx e 3xx)",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -1262,7 +1374,7 @@
         "h": 7,
         "w": 8,
         "x": 0,
-        "y": 24
+        "y": 31
       },
       "fieldConfig": {
         "defaults": {
@@ -1274,6 +1386,10 @@
             "stacking": {
               "mode": "normal"
             }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "green"
           }
         },
         "overrides": []
@@ -1295,7 +1411,115 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"ms-workspace-management\", uri!~\"/actuator.*|/metrics|/health\"}[$__rate_interval]))",
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"ms-workspace-management\", uri!~\"/actuator.*|/metrics|/health\", status=~\"[23]..\"}[$__rate_interval]))",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 1065,
+      "title": "Recusas (4xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 8,
+        "y": 31
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"ms-workspace-management\", uri!~\"/actuator.*|/metrics|/health\", status=~\"4..\"}[$__rate_interval]))",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 1066,
+      "title": "Erros (5xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 31
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"ms-workspace-management\", uri!~\"/actuator.*|/metrics|/health\", status=~\"5..\"}[$__rate_interval]))",
           "legendFormat": "{{status}}"
         }
       ]
@@ -1311,8 +1535,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 8,
-        "y": 24
+        "x": 0,
+        "y": 38
       },
       "fieldConfig": {
         "defaults": {
@@ -1375,8 +1599,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 16,
-        "y": 24
+        "x": 8,
+        "y": 38
       },
       "fieldConfig": {
         "defaults": {
@@ -1460,8 +1684,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 0,
-        "y": 31
+        "x": 16,
+        "y": 38
       },
       "fieldConfig": {
         "defaults": {
@@ -1506,8 +1730,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 8,
-        "y": 31
+        "x": 0,
+        "y": 45
       },
       "fieldConfig": {
         "defaults": {
@@ -1591,8 +1815,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 16,
-        "y": 31
+        "x": 8,
+        "y": 45
       },
       "fieldConfig": {
         "defaults": {
@@ -1637,8 +1861,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 0,
-        "y": 38
+        "x": 16,
+        "y": 45
       },
       "fieldConfig": {
         "defaults": {
@@ -1701,8 +1925,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 8,
-        "y": 38
+        "x": 0,
+        "y": 52
       },
       "fieldConfig": {
         "defaults": {
@@ -1747,8 +1971,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 16,
-        "y": 38
+        "x": 8,
+        "y": 52
       },
       "fieldConfig": {
         "defaults": {
@@ -1806,8 +2030,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 0,
-        "y": 45
+        "x": 16,
+        "y": 52
       },
       "fieldConfig": {
         "defaults": {
@@ -1855,13 +2079,13 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 52
+        "y": 59
       },
       "panels": []
     },
     {
-      "id": 1021,
-      "title": "Requisições por segundo",
+      "id": 1067,
+      "title": "Sucesso (2xx e 3xx)",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -1871,7 +2095,7 @@
         "h": 7,
         "w": 8,
         "x": 0,
-        "y": 53
+        "y": 60
       },
       "fieldConfig": {
         "defaults": {
@@ -1883,6 +2107,10 @@
             "stacking": {
               "mode": "normal"
             }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "green"
           }
         },
         "overrides": []
@@ -1904,7 +2132,115 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"ms-feature-flags\", uri!~\"/actuator.*|/metrics|/health\"}[$__rate_interval]))",
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"ms-feature-flags\", uri!~\"/actuator.*|/metrics|/health\", status=~\"[23]..\"}[$__rate_interval]))",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 1068,
+      "title": "Recusas (4xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 8,
+        "y": 60
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"ms-feature-flags\", uri!~\"/actuator.*|/metrics|/health\", status=~\"4..\"}[$__rate_interval]))",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 1069,
+      "title": "Erros (5xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 60
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"ms-feature-flags\", uri!~\"/actuator.*|/metrics|/health\", status=~\"5..\"}[$__rate_interval]))",
           "legendFormat": "{{status}}"
         }
       ]
@@ -1920,8 +2256,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 8,
-        "y": 53
+        "x": 0,
+        "y": 67
       },
       "fieldConfig": {
         "defaults": {
@@ -1984,8 +2320,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 16,
-        "y": 53
+        "x": 8,
+        "y": 67
       },
       "fieldConfig": {
         "defaults": {
@@ -2069,8 +2405,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 0,
-        "y": 60
+        "x": 16,
+        "y": 67
       },
       "fieldConfig": {
         "defaults": {
@@ -2115,8 +2451,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 8,
-        "y": 60
+        "x": 0,
+        "y": 74
       },
       "fieldConfig": {
         "defaults": {
@@ -2200,8 +2536,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 16,
-        "y": 60
+        "x": 8,
+        "y": 74
       },
       "fieldConfig": {
         "defaults": {
@@ -2246,8 +2582,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 0,
-        "y": 67
+        "x": 16,
+        "y": 74
       },
       "fieldConfig": {
         "defaults": {
@@ -2310,8 +2646,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 8,
-        "y": 67
+        "x": 0,
+        "y": 81
       },
       "fieldConfig": {
         "defaults": {
@@ -2356,8 +2692,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 16,
-        "y": 67
+        "x": 8,
+        "y": 81
       },
       "fieldConfig": {
         "defaults": {
@@ -2415,8 +2751,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 0,
-        "y": 74
+        "x": 16,
+        "y": 81
       },
       "fieldConfig": {
         "defaults": {
@@ -2466,8 +2802,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 8,
-        "y": 74
+        "x": 0,
+        "y": 88
       },
       "fieldConfig": {
         "defaults": {
@@ -2525,13 +2861,13 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 81
+        "y": 95
       },
       "panels": []
     },
     {
-      "id": 1033,
-      "title": "Requisições por segundo",
+      "id": 1070,
+      "title": "Sucesso (2xx e 3xx)",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -2541,7 +2877,7 @@
         "h": 7,
         "w": 8,
         "x": 0,
-        "y": 82
+        "y": 96
       },
       "fieldConfig": {
         "defaults": {
@@ -2553,6 +2889,10 @@
             "stacking": {
               "mode": "normal"
             }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "green"
           }
         },
         "overrides": []
@@ -2574,7 +2914,115 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"ms-audit\", uri!~\"/actuator.*|/metrics|/health\"}[$__rate_interval]))",
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"ms-audit\", uri!~\"/actuator.*|/metrics|/health\", status=~\"[23]..\"}[$__rate_interval]))",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 1071,
+      "title": "Recusas (4xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 8,
+        "y": 96
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"ms-audit\", uri!~\"/actuator.*|/metrics|/health\", status=~\"4..\"}[$__rate_interval]))",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 1072,
+      "title": "Erros (5xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 96
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"ms-audit\", uri!~\"/actuator.*|/metrics|/health\", status=~\"5..\"}[$__rate_interval]))",
           "legendFormat": "{{status}}"
         }
       ]
@@ -2590,8 +3038,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 8,
-        "y": 82
+        "x": 0,
+        "y": 103
       },
       "fieldConfig": {
         "defaults": {
@@ -2654,8 +3102,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 16,
-        "y": 82
+        "x": 8,
+        "y": 103
       },
       "fieldConfig": {
         "defaults": {
@@ -2739,8 +3187,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 0,
-        "y": 89
+        "x": 16,
+        "y": 103
       },
       "fieldConfig": {
         "defaults": {
@@ -2785,8 +3233,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 8,
-        "y": 89
+        "x": 0,
+        "y": 110
       },
       "fieldConfig": {
         "defaults": {
@@ -2870,8 +3318,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 16,
-        "y": 89
+        "x": 8,
+        "y": 110
       },
       "fieldConfig": {
         "defaults": {
@@ -2916,8 +3364,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 0,
-        "y": 96
+        "x": 16,
+        "y": 110
       },
       "fieldConfig": {
         "defaults": {
@@ -2980,8 +3428,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 8,
-        "y": 96
+        "x": 0,
+        "y": 117
       },
       "fieldConfig": {
         "defaults": {
@@ -3026,8 +3474,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 16,
-        "y": 96
+        "x": 8,
+        "y": 117
       },
       "fieldConfig": {
         "defaults": {
@@ -3085,8 +3533,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 0,
-        "y": 103
+        "x": 16,
+        "y": 117
       },
       "fieldConfig": {
         "defaults": {
@@ -3129,13 +3577,13 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 110
+        "y": 124
       },
       "panels": []
     },
     {
-      "id": 1044,
-      "title": "Requisições por segundo",
+      "id": 1073,
+      "title": "Sucesso (2xx e 3xx)",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -3145,7 +3593,7 @@
         "h": 7,
         "w": 8,
         "x": 0,
-        "y": 111
+        "y": 125
       },
       "fieldConfig": {
         "defaults": {
@@ -3157,6 +3605,10 @@
             "stacking": {
               "mode": "normal"
             }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "green"
           }
         },
         "overrides": []
@@ -3178,7 +3630,115 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"api-gateway\", uri!~\"/actuator.*|/metrics|/health\"}[$__rate_interval]))",
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"api-gateway\", uri!~\"/actuator.*|/metrics|/health\", status=~\"[23]..\"}[$__rate_interval]))",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 1074,
+      "title": "Recusas (4xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 8,
+        "y": 125
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"api-gateway\", uri!~\"/actuator.*|/metrics|/health\", status=~\"4..\"}[$__rate_interval]))",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 1075,
+      "title": "Erros (5xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 125
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"api-gateway\", uri!~\"/actuator.*|/metrics|/health\", status=~\"5..\"}[$__rate_interval]))",
           "legendFormat": "{{status}}"
         }
       ]
@@ -3194,8 +3754,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 8,
-        "y": 111
+        "x": 0,
+        "y": 132
       },
       "fieldConfig": {
         "defaults": {
@@ -3258,8 +3818,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 16,
-        "y": 111
+        "x": 8,
+        "y": 132
       },
       "fieldConfig": {
         "defaults": {
@@ -3343,8 +3903,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 0,
-        "y": 118
+        "x": 16,
+        "y": 132
       },
       "fieldConfig": {
         "defaults": {
@@ -3389,8 +3949,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 8,
-        "y": 118
+        "x": 0,
+        "y": 139
       },
       "fieldConfig": {
         "defaults": {
@@ -3474,8 +4034,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 16,
-        "y": 118
+        "x": 8,
+        "y": 139
       },
       "fieldConfig": {
         "defaults": {
@@ -3520,8 +4080,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 0,
-        "y": 125
+        "x": 16,
+        "y": 139
       },
       "fieldConfig": {
         "defaults": {
@@ -3566,8 +4126,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 8,
-        "y": 125
+        "x": 0,
+        "y": 146
       },
       "fieldConfig": {
         "defaults": {
@@ -3610,13 +4170,13 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 132
+        "y": 153
       },
       "panels": []
     },
     {
-      "id": 1053,
-      "title": "Requisições por segundo",
+      "id": 1076,
+      "title": "Sucesso (2xx e 3xx)",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -3626,7 +4186,7 @@
         "h": 7,
         "w": 8,
         "x": 0,
-        "y": 133
+        "y": 154
       },
       "fieldConfig": {
         "defaults": {
@@ -3638,6 +4198,10 @@
             "stacking": {
               "mode": "normal"
             }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "green"
           }
         },
         "overrides": []
@@ -3659,7 +4223,115 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"bff-dashboard\", uri!~\"/actuator.*|/metrics|/health\"}[$__rate_interval]))",
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"bff-dashboard\", uri!~\"/actuator.*|/metrics|/health\", status=~\"[23]..\"}[$__rate_interval]))",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 1077,
+      "title": "Recusas (4xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 8,
+        "y": 154
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"bff-dashboard\", uri!~\"/actuator.*|/metrics|/health\", status=~\"4..\"}[$__rate_interval]))",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 1078,
+      "title": "Erros (5xx)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 154
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "color": {
+            "mode": "shades",
+            "fixedColor": "red"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{namespace=\"switchboard\", service=\"bff-dashboard\", uri!~\"/actuator.*|/metrics|/health\", status=~\"5..\"}[$__rate_interval]))",
           "legendFormat": "{{status}}"
         }
       ]
@@ -3675,8 +4347,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 8,
-        "y": 133
+        "x": 0,
+        "y": 161
       },
       "fieldConfig": {
         "defaults": {
@@ -3739,8 +4411,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 16,
-        "y": 133
+        "x": 8,
+        "y": 161
       },
       "fieldConfig": {
         "defaults": {
@@ -3824,8 +4496,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 0,
-        "y": 140
+        "x": 16,
+        "y": 161
       },
       "fieldConfig": {
         "defaults": {
@@ -3870,8 +4542,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 8,
-        "y": 140
+        "x": 0,
+        "y": 168
       },
       "fieldConfig": {
         "defaults": {
@@ -3925,8 +4597,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 16,
-        "y": 140
+        "x": 8,
+        "y": 168
       },
       "fieldConfig": {
         "defaults": {
@@ -3980,8 +4652,8 @@
       "gridPos": {
         "h": 7,
         "w": 8,
-        "x": 0,
-        "y": 147
+        "x": 16,
+        "y": 168
       },
       "fieldConfig": {
         "defaults": {
@@ -4030,7 +4702,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 154
+        "y": 175
       },
       "panels": []
     },
@@ -4044,9 +4716,9 @@
       },
       "gridPos": {
         "h": 7,
-        "w": 12,
+        "w": 8,
         "x": 0,
-        "y": 155
+        "y": 176
       },
       "fieldConfig": {
         "defaults": {
@@ -4129,9 +4801,9 @@
       },
       "gridPos": {
         "h": 7,
-        "w": 12,
-        "x": 12,
-        "y": 155
+        "w": 8,
+        "x": 8,
+        "y": 176
       },
       "fieldConfig": {
         "defaults": {

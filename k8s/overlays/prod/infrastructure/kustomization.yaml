@@ -11,3 +11,8 @@ patches:
   - target: {kind: StatefulSet|Job, name: consul|consul-setup}
     patch: |-
       - {op: add, path: /spec/template/spec/dnsConfig, value: {searches: [switchboard.svc.cluster.local]}}
+  - target: {kind: Deployment|Service, name: mailpit}
+    patch: |-
+      $patch: delete
+      kind: Any
+      metadata: {name: mailpit}

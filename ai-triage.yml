@@ -1,0 +1,81 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-triage
+  namespace: observability
+  labels:
+    app: ai-triage
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ai-triage
+  template:
+    metadata:
+      labels:
+        app: ai-triage
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: ai-triage
+          image: cassiocintra/ai-triage:0.1.0
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: LOKI_URL
+              value: http://loki.observability.svc.cluster.local:3100
+            - name: GRAFANA_URL
+              value: http://localhost:3000
+            - name: LLM_URL
+              value: http://ollama.observability.svc.cluster.local:11434/api/generate
+            - name: LLM_MODEL
+              value: qwen2.5-coder:7b
+            - name: ALERT_EMAIL_FROM
+              value: alerts@switchboard.io
+            - name: ALERT_EMAIL_TO
+              valueFrom:
+                secretKeyRef:
+                  name: ai-triage-email
+                  key: ALERT_EMAIL_TO
+                  optional: true
+            - name: RESEND_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ai-triage-email
+                  key: RESEND_API_KEY
+                  optional: true
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-triage
+  namespace: observability
+  labels:
+    app: ai-triage
+spec:
+  selector:
+    app: ai-triage
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

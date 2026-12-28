@@ -1,0 +1,46 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-triage
+  namespace: jenkins
+spec:
+  selector: {app: ai-triage}
+  ports: [{port: 8086, targetPort: 8086}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-triage
+  namespace: jenkins
+spec:
+  selector: {matchLabels: {app: ai-triage}}
+  template:
+    metadata: {labels: {app: ai-triage}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 100, runAsGroup: 101}
+      containers:
+        - name: app
+          image: ai-triage:unset
+          env:
+            - {name: JAVA_TOOL_OPTIONS, value: -Xmx128m}
+            - name: DISCORD_WEBHOOK_URL
+              valueFrom: {secretKeyRef: {name: ai-triage, key: DISCORD_WEBHOOK_URL, optional: true}}
+          ports: [{name: http, containerPort: 8086}]
+          resources:
+            requests: {cpu: 50m, memory: 256Mi}
+            limits: {memory: 384Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          startupProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 3
+            failureThreshold: 60
+          livenessProbe:
+            tcpSocket: {port: http}
+          readinessProbe:
+            httpGet: {path: /triage/v1/actuator/health, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3

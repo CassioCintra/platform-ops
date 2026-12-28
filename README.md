@@ -13,6 +13,7 @@ Guarda os stacks Docker Compose e os scripts usados para subir e verificar os se
 | `ms-workspace-management` | Workspaces, membros (`ADMIN`/`EDITOR`/`VIEWER`), convites por e-mail. |
 | `ms-audit` | Consome os eventos do Kafka e guarda o histórico de auditoria. |
 | `api-gateway` | Ponto de entrada: valida o JWT e roteia para os serviços. |
+| `ai-triage` | Explica por que um deploy foi revertido e avisa no Discord. Só o Jenkins o usa. |
 | `platform-ops` | Este repositório. |
 
 Ambientes das flags: `dev`, `staging` e `prod`.
@@ -133,12 +134,13 @@ Ele não tem relação com os ambientes `dev`, `staging` e `prod` das flags, que
 | `./scripts/cluster/create.sh` | Cria o cluster, gera as senhas e publica os serviços |
 | `./scripts/cluster/deploy.sh ms-auth` | Constrói e publica um serviço; sem argumentos, publica todos |
 | `./scripts/cluster/apply.sh` | Reaplica os manifestos com as imagens que já estão rodando e as variáveis da `main` |
-| `./scripts/cluster/jenkins.sh` | Instala ou atualiza o Jenkins |
+| `./scripts/cluster/jenkins.sh` | Instala ou atualiza o Jenkins e o `ai-triage`, mantendo a versão do `ai-triage` que já estiver rodando |
 | `./scripts/cluster/observability.sh` | Instala ou atualiza o Grafana e o Loki |
 | `./scripts/cluster/alerts-email.sh <e-mail>` | Liga os avisos do Grafana por e-mail (usa a chave do Resend do Secret `switchboard`) |
 | `./scripts/cluster/open-jenkins-grafana.sh` | Mostra as senhas do Jenkins e do Grafana e abre os dois no navegador, até o Ctrl+C |
 | `./scripts/cluster/credentials.sh` | Pede os tokens do Docker Hub e do GitHub e os guarda para os releases |
 | `./scripts/cluster/email-key.sh` | Pede a chave de API do Resend, guarda no Secret `switchboard` e reinicia o `ms-workspace-management` |
+| `./scripts/cluster/discord-webhook.sh` | Pede a URL do webhook do Discord que recebe os avisos de rollback e a guarda no Secret `ai-triage` |
 | `./scripts/cluster/user-ids.sh <versão do ms-auth>` | Virada do `sub` para o UUID: tira o dashboard do ar, espera o ms-auth informado, troca nome de usuário por UUID nos bancos do workspace e da auditoria, apaga as sessões e volta o dashboard |
 | `./scripts/cluster/e2e.sh [imagem...]` | Teste ponta a ponta em uma cópia temporária, trocando só as imagens informadas (`KEEP=1` a mantém) |
 | `k3d cluster stop switchboard` / `start` | Desliga e liga, mantendo os dados |

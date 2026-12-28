@@ -1,4 +1,3 @@
-def namespace = 'switchboard'
 def publishedVersion = /\d+\.\d+\.\d+/
 
 pipeline {
@@ -26,6 +25,7 @@ pipeline {
                 script {
                     def service = params.SERVICE
                     def deployment = deployments[service]
+                    def namespace = namespaces[service]
                     def version = (params.VERSION ?: '').trim()
                     if (version && !(version ==~ publishedVersion)) {
                         error("Versão inválida: '${version}'. Use o formato 0.4.0.")

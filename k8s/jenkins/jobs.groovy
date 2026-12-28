@@ -16,6 +16,7 @@ def services = [
     'api-gateway': [deployment: 'api-gateway', toolchain: java],
     'bff-dashboard': [deployment: 'bff-dashboard', toolchain: node],
     'front-dashboard': [deployment: 'front-dashboard', toolchain: node],
+    'ai-triage': [deployment: 'ai-triage', toolchain: java, namespace: 'jenkins'],
 ]
 
 def deployScript = new File('/config/deploy-service.sh').bytes.encodeBase64().toString()
@@ -39,7 +40,7 @@ services.each { service, settings ->
                     def testCommand = '${settings.toolchain.test}'
                     def testReport = '${settings.toolchain.report}'
                     def branch = 'main'
-                    def namespace = 'switchboard'
+                    def namespace = '${settings.namespace ?: 'switchboard'}'
                     def nextVersionScript = '${nextVersionScript}'
                 """.stripIndent() + pipeline)
                 sandbox()
@@ -49,6 +50,7 @@ services.each { service, settings ->
 }
 
 def deployments = services.collect { service, settings -> "'${service}': '${settings.deployment}'" }.join(', ')
+def namespaces = services.collect { service, settings -> "'${service}': '${settings.namespace ?: 'switchboard'}'" }.join(', ')
 pipelineJob('deploy') {
     description('Leva a prod uma versão já publicada de um serviço, com as variáveis da main. Sem versão, reaplica a que está rodando.')
     logRotator { numToKeep(50) }
@@ -61,6 +63,7 @@ pipelineJob('deploy') {
         cps {
             script("""\
                 def deployments = [${deployments}]
+                def namespaces = [${namespaces}]
                 def deployScript = '${deployScript}'
             """.stripIndent() + new File('/config/deploy.Jenkinsfile').text)
             sandbox()

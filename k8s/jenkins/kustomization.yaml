@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - jenkins.yaml
   - ai-triage.yaml
+  - ai-triage-postgres.yaml
   - storage.yaml
   - network.yaml
   - permissions.yaml

@@ -5,7 +5,7 @@ set -eu
 
 trap 'stty echo' EXIT
 trap 'exit 1' INT TERM
-printf 'Chave de API do Resend (%s): ' "$ENVIRONMENT" >&2
+printf 'Chave de API do Resend: ' >&2
 stty -echo
 read -r key
 stty echo

@@ -1,12 +1,8 @@
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 CLUSTER=switchboard
 REPOSITORIES="ms-auth ms-workspace-management ms-feature-flags-management ms-audit api-gateway bff-dashboard front-dashboard"
-ENVIRONMENT=${ENVIRONMENT:-prod}
-case "$ENVIRONMENT" in
-    # dev) NAMESPACE=switchboard-dev GATEWAY_PORT=8092 BFF_PORT=8095 ;;
-    prod) NAMESPACE=switchboard GATEWAY_PORT=8090 BFF_PORT=8093 ;;
-    *) echo "Ambiente inválido: $ENVIRONMENT. Use prod." >&2; exit 1 ;;
-esac
+NAMESPACE=switchboard
+[ "${ENVIRONMENT:-prod}" = prod ] || { echo "Ambiente inválido: $ENVIRONMENT. Só existe prod." >&2; exit 1; }
 
 kube() { kubectl --context "k3d-$CLUSTER" "$@"; }
 

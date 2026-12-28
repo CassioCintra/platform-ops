@@ -112,50 +112,47 @@ então adicione `127.0.0.1 ms-auth kafka` ao `/etc/hosts`. As portas 8500 e 9000
 
 ## Cluster Kubernetes
 
-Um cluster local (k3d) com dois ambientes completos e o Jenkins.
+Um cluster local (k3d) com o ambiente de prod e o Jenkins.
 Requer `k3d`, `kubectl` e `openssl`.
 
-| | dev | prod |
-|---|---|---|
-| Gateway | `http://localhost:8092` | `http://localhost:8090` |
-| Dashboard | `http://localhost:8098` | `http://app.switchboard.io` |
-| BFF do dashboard | `http://localhost:8095` | `http://localhost:8093` |
-| Microsserviços e gateway | `switchboard-dev` | `switchboard` |
-| Postgres, Kafka, Redis e Consul (Mailpit só em dev) | `switchboard-dev-infra` | `switchboard-infra` |
-| E-mails | Mailpit | Resend |
+| | |
+|---|---|
+| Gateway | `http://localhost:8090` |
+| Dashboard | `http://app.switchboard.io` |
+| BFF do dashboard | `http://localhost:8093` |
+| Microsserviços e gateway | `switchboard` |
+| Postgres, Kafka, Redis e Consul | `switchboard-infra` |
+| E-mails | Resend |
 
 O dashboard de prod responde na porta 80 com o nome `app.switchboard.io`, o mesmo dos links dos e-mails. Para o nome funcionar na máquina, acrescente-o à linha do `127.0.0.1` no `/etc/hosts` (`127.0.0.1 localhost app.switchboard.io`). Ele também abre em `http://localhost:8096`, mas o BFF só aceita login vindo de `http://app.switchboard.io`.
 
-Cada ambiente tem os próprios dados, senhas e chave de assinatura. Eles não têm relação com os ambientes
-`dev`, `staging` e `prod` das flags, que existem dentro de cada um.
+Ele não tem relação com os ambientes `dev`, `staging` e `prod` das flags, que existem dentro dele.
 
 | Comando | O que faz |
 |---|---|
-| `./scripts/cluster/create.sh` | Cria o cluster, gera as senhas e publica os serviços em dev e prod |
+| `./scripts/cluster/create.sh` | Cria o cluster, gera as senhas e publica os serviços |
 | `./scripts/cluster/deploy.sh ms-auth` | Constrói e publica um serviço; sem argumentos, publica todos |
-| `./scripts/cluster/apply.sh` | Reaplica os manifestos com as imagens que já estão rodando e as variáveis da `main` (ou da `development`, em dev) |
+| `./scripts/cluster/apply.sh` | Reaplica os manifestos com as imagens que já estão rodando e as variáveis da `main` |
 | `./scripts/cluster/jenkins.sh` | Instala ou atualiza o Jenkins |
 | `./scripts/cluster/observability.sh` | Instala ou atualiza o Grafana e o Loki |
 | `./scripts/cluster/alerts-email.sh <e-mail>` | Liga os avisos do Grafana por e-mail (usa a chave do Resend do Secret `switchboard`) |
 | `./scripts/cluster/open-jenkins-grafana.sh` | Mostra as senhas do Jenkins e do Grafana e abre os dois no navegador, até o Ctrl+C |
 | `./scripts/cluster/credentials.sh` | Pede os tokens do Docker Hub e do GitHub e os guarda para os releases |
-| `./scripts/cluster/email-key.sh` | Pede a chave de API do Resend, guarda no Secret do ambiente e reinicia o `ms-workspace-management` |
+| `./scripts/cluster/email-key.sh` | Pede a chave de API do Resend, guarda no Secret `switchboard` e reinicia o `ms-workspace-management` |
 | `./scripts/cluster/user-ids.sh <versão do ms-auth>` | Virada do `sub` para o UUID: tira o dashboard do ar, espera o ms-auth informado, troca nome de usuário por UUID nos bancos do workspace e da auditoria, apaga as sessões e volta o dashboard |
 | `./scripts/cluster/e2e.sh [imagem...]` | Teste ponta a ponta em uma cópia temporária, trocando só as imagens informadas (`KEEP=1` a mantém) |
 | `k3d cluster stop switchboard` / `start` | Desliga e liga, mantendo os dados |
 | `./scripts/cluster/delete.sh` | Apaga o cluster e os dados, com confirmação |
 
-`deploy.sh`, `apply.sh` e `e2e.sh` usam dev; para prod, rode com `ENVIRONMENT=prod`.
-
-- **Acesso:** só os gateways e os BFFs. A porta 8090 é a mesma do `docker-compose.e2e.yml`: desligue um antes de subir o outro.
-- **Logs:** no Grafana, com todos os pods juntos ([Observabilidade](#observabilidade)). Para um pod só, abra o Freelens e escolha o cluster `k3d-switchboard` e o namespace. No terminal: `kubectl -n switchboard-dev logs -f deployment/ms-auth`.
-- **E-mails e Consul:** `kubectl -n switchboard-dev-infra port-forward svc/mailpit 8025` ou `svc/consul 8500`.
-- **Rede:** a infraestrutura só aceita conexões dos serviços do mesmo ambiente. Os serviços continuam usando nomes curtos (`kafka`, `postgres`), resolvidos pelo `dnsConfig` de cada overlay.
+- **Acesso:** só o gateway, o BFF e o dashboard. A porta 8090 é a mesma do `docker-compose.e2e.yml`: desligue um antes de subir o outro.
+- **Logs:** no Grafana, com todos os pods juntos ([Observabilidade](#observabilidade)). Para um pod só, abra o Freelens e escolha o cluster `k3d-switchboard` e o namespace. No terminal: `kubectl -n switchboard logs -f deployment/ms-auth`.
+- **Consul:** `kubectl -n switchboard-infra port-forward svc/consul 8500`.
+- **Rede:** a infraestrutura só aceita conexões dos serviços do próprio ambiente. Os serviços continuam usando nomes curtos (`kafka`, `postgres`), resolvidos pelo `dnsConfig` de cada overlay.
 - **Front:** só alcança o BFF, por regra de rede. O navegador usa só o endereço do front, que repassa `/api` e `/auth`.
 - **BFF:** só alcança o gateway e o Redis, por regra de rede. Trocar o Secret `bff-dashboard` encerra as sessões abertas.
 - **Senhas e chave de assinatura:** geradas na criação e guardadas nos Secrets `switchboard`, `ms-auth-signing-key` e `bff-dashboard`. Não ficam em arquivo nem no git.
 - **Versões:** a imagem leva o commit do serviço, com `-dirty` quando há mudanças sem commit.
-- **Dados:** Postgres, Kafka e Consul guardam em disco; Redis e Mailpit, só em memória.
+- **Dados:** Postgres, Kafka e Consul guardam em disco; Redis, só em memória.
 
 Os manifestos ficam em `k8s/base`, separados em `infrastructure` e `services`; `k8s/overlays` muda só os namespaces e a porta.
 
@@ -169,23 +166,19 @@ kubectl -n jenkins port-forward svc/jenkins 8085:8080
 kubectl -n jenkins get secret jenkins -o jsonpath='{.data.ADMIN_PASSWORD}' | base64 -d
 ```
 
-Abra `http://localhost:8085` com o usuário `admin`. Cada serviço tem um job `<serviço>-dev`, que consulta a branch
-`development` no GitHub a cada 2 minutos. Um push roda os testes, publica `cassiocintra/<serviço>:<próxima versão>-dev.<n>`
-no Docker Hub e atualiza dev; se o pod novo não ficar pronto em 5 minutos, a versão anterior volta. A próxima versão é a
-que os commits da `development` gerariam a partir da maior tag (sem `feat` nem `fix`, sobe o patch), e `<n>` é o número de
-commits que ainda não estão em uma versão. Enquanto o ambiente de dev estiver desligado, esses jobs ficam desativados
-(`devJobsEnabled` em `k8s/jenkins/jobs.groovy`).
+Abra `http://localhost:8085` com o usuário `admin`.
 
-O job `<serviço>-release` publica a `main` em prod a cada merge, com a mesma consulta de 2 minutos. Ele calcula a versão pelos commits
+O job `<serviço>-release` publica a `main` em prod a cada merge, consultando o GitHub a cada 2 minutos. Ele calcula a versão pelos commits
 desde a maior tag (`fix` e `perf` sobem o patch, `feat` o minor, `!` o major; em `0.x`, `!` sobe só o minor), roda os
 testes, publica `cassiocintra/<serviço>:<versão>` no Docker Hub, cria a tag `v<versão>` no GitHub e atualiza prod.
+Se o pod novo não ficar pronto em 5 minutos, a versão anterior volta.
 Sem commits desses tipos, não faz nada; se a versão da `main` já foi publicada, só refaz o deploy.
 
 - **Tokens dos releases:** rode `credentials.sh` no seu terminal; ele reinicia o Jenkins. Repita ao recriar o cluster ou quando um token vencer.
 - **Configuração:** jobs, pipeline e plugins ficam em `k8s/jenkins` e `docker/jenkins`. Mude os arquivos e rode `jenkins.sh` de novo; o que for mudado pela tela se perde.
-- **Builds:** um por vez, em um pod com Docker próprio. Esse pod é privilegiado, então só constrói as branches `development` e `main`, nunca PRs de forks.
-- **Variáveis:** se o repositório do serviço tiver `k8s/common.env` (valores iguais em todos os ambientes), `k8s/<ambiente>.env` ou os dois, todo deploy cria com eles um ConfigMap `<serviço>-<versão>-<resumo do conteúdo>` e troca a imagem e as variáveis juntas. Os arquivos vêm sempre da branch do ambiente no momento do deploy (`main` em prod, `development` em dev), qualquer que seja a versão. Se a versão e as variáveis forem as que já estão rodando, nada reinicia. A volta automática restaura as duas. Todos os serviços usam esse formato.
-- **Deploy manual:** o job `deploy` ("Construir com parâmetros") pede o ambiente, o serviço e a versão, e com a versão em branco usa a que está rodando. Prod aceita só versões (`0.4.0`); dev aceita também as de dev (`0.5.0-dev.3`). Ele confere se a imagem existe no Docker Hub e faz o deploy com as variáveis da branch do ambiente (`main` em prod, `development` em dev), sem testar nem gerar imagem. Serve para levar uma mudança só de variáveis (commit `chore`) e para voltar a uma versão anterior. Ao voltar para antes de uma variável renomeada, a versão antiga não encontra o nome antigo: mantenha os dois nomes por um tempo.
+- **Builds:** um por vez, em um pod com Docker próprio. Esse pod é privilegiado, então só constrói a `main`, nunca PRs de forks.
+- **Variáveis:** se o repositório do serviço tiver `k8s/common.env` (valores iguais em prod e no e2e), `k8s/prod.env` ou os dois, todo deploy cria com eles um ConfigMap `<serviço>-<versão>-<resumo do conteúdo>` e troca a imagem e as variáveis juntas. Os arquivos vêm sempre da `main` no momento do deploy, qualquer que seja a versão. Se a versão e as variáveis forem as que já estão rodando, nada reinicia. A volta automática restaura as duas. Todos os serviços usam esse formato.
+- **Deploy manual:** o job `deploy` ("Construir com parâmetros") pede o serviço e a versão (`0.4.0`), e com a versão em branco usa a que está rodando. Ele confere se a imagem existe no Docker Hub e faz o deploy com as variáveis da `main`, sem testar nem gerar imagem. Serve para levar uma mudança só de variáveis (commit `chore`) e para voltar a uma versão anterior. Ao voltar para antes de uma variável renomeada, a versão antiga não encontra o nome antigo: mantenha os dois nomes por um tempo.
 - **Manifestos:** o resto do que está em `k8s/` aqui é aplicado com `apply.sh`.
 
 ### Observabilidade
@@ -214,12 +207,11 @@ Abra `http://localhost:3000` com o usuário `admin`. Na pasta **Switchboard**:
 ## Postman
 
 ```bash
-./scripts/cluster/postman-environment.sh <usuário> <senha>                    # dev
-ENVIRONMENT=prod ./scripts/cluster/postman-environment.sh <usuário> <senha>
+./scripts/cluster/postman-environment.sh <usuário> <senha>
 ```
 
-Gera `postman/<ambiente>.postman_environment.json` com o secret do cluster atual (fora do git). No Postman, importe esse
-arquivo e o `postman/switchboard.postman_collection.json`, escolha o ambiente **Switchboard dev** ou **Switchboard prod** e rode a pasta
+Gera `postman/prod.postman_environment.json` com o secret do cluster atual (fora do git). No Postman, importe esse
+arquivo e o `postman/switchboard.postman_collection.json`, escolha o ambiente **Switchboard prod** e rode a pasta
 **1. Login**. Depois disso, a collection renova os tokens e entra no `workspace_id` do ambiente sozinha.
 
 Todas as chamadas passam pelo gateway e levam um `X-Correlator` que começa com `postman-`.

@@ -16,4 +16,4 @@ for repository in ${*:-$REPOSITORIES}; do
 done
 
 create_secrets "$NAMESPACE"
-apply_manifests "$ENVIRONMENT" "$NAMESPACE" "$images $(running_images "$NAMESPACE")"
+apply_manifests prod "$NAMESPACE" "$images $(running_images "$NAMESPACE")"

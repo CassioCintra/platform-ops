@@ -1,13 +1,13 @@
 #!/bin/sh
 set -eu
-namespace=$1 deployment=$2 service=$3 image=$4 environment=$5
+namespace=$1 deployment=$2 service=$3 image=$4
 
 running=$(kubectl -n "$namespace" get deployment "$deployment" \
     -o jsonpath='{.spec.template.spec.containers[0].image} {.spec.template.spec.containers[0].envFrom[0].configMapRef.name}')
 
 if [ -d k8s ]; then
     files=""
-    for name in common "$environment"; do
+    for name in common prod; do
         [ ! -f "k8s/$name.env" ] || files="$files k8s/$name.env"
     done
     digest=$(cat $files </dev/null | sha256sum | cut -c1-8)

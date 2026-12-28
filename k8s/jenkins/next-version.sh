@@ -1,6 +1,5 @@
 #!/bin/sh
 set -eu
-mode=${1:-release}
 
 released=$(git tag --points-at HEAD --list 'v[0-9]*' --sort=-v:refname | head -n 1)
 if [ -n "$released" ]; then
@@ -30,8 +29,6 @@ elif matches "$subjects" '^feat(\([^)]*\))?:'; then
     change=minor
 elif matches "$subjects" '^(fix|perf)(\([^)]*\))?:'; then
     change=patch
-elif [ "$mode" = dev ]; then
-    change=patch
 else
     echo none
     exit 0
@@ -43,5 +40,4 @@ case $change in
     minor) version=$major.$((minor + 1)).0 ;;
     patch) version=$major.$minor.$((patch + 1)) ;;
 esac
-[ "$mode" != dev ] || version=$version-dev.$commits
 echo "new $version"

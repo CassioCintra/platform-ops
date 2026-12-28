@@ -25,6 +25,8 @@ spec:
           image: ai-triage:unset
           env:
             - {name: JAVA_TOOL_OPTIONS, value: -Xmx128m}
+            - {name: AI_ENABLED, value: "true"}
+            - {name: OLLAMA_URL, value: "http://172.18.0.1:11434"}
             - name: DISCORD_WEBHOOK_URL
               valueFrom: {secretKeyRef: {name: ai-triage, key: DISCORD_WEBHOOK_URL, optional: true}}
           ports: [{name: http, containerPort: 8086}]

@@ -18,3 +18,15 @@ spec:
   ingress:
     - from: [{podSelector: {}}]
       ports: [{port: 8080}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: agents-to-ai-triage
+  namespace: jenkins
+spec:
+  podSelector: {matchLabels: {app: ai-triage}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{podSelector: {}}]
+      ports: [{port: 8086}]

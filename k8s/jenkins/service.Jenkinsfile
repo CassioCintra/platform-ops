@@ -1,4 +1,3 @@
-def targetEnvironment = release ? 'prod' : 'dev'
 def image = ''
 def version = ''
 def pending = true
@@ -58,8 +57,7 @@ pipeline {
                             git(url: "https://github.com/CassioCintra/${service}.git", branch: branch)
                             stash(name: 'variables', includes: 'k8s/*.env', allowEmpty: true)
                             writeFile(file: "${env.WORKSPACE_TMP}/next-version.sh", text: nextVersionScript, encoding: 'Base64')
-                            def mode = release ? 'release' : 'dev'
-                            def answer = sh(script: "sh \"\$WORKSPACE_TMP/next-version.sh\" ${mode}", returnStdout: true).trim().tokenize(' ')
+                            def answer = sh(script: "sh \"\$WORKSPACE_TMP/next-version.sh\"", returnStdout: true).trim().tokenize(' ')
                             pending = answer[0] == 'new'
                             version = answer[1] ?: ''
                             image = version ? "cassiocintra/${service}:${version}" : ''
@@ -99,7 +97,7 @@ pipeline {
                     }
                 }
                 stage('Tag') {
-                    when { expression { release && image && pending } }
+                    when { expression { image && pending } }
                     steps {
                         withCredentials([usernamePassword(credentialsId: 'github', usernameVariable: 'GITHUB_USER', passwordVariable: 'GITHUB_TOKEN')]) {
                             sh "git tag v${version}"
@@ -135,8 +133,11 @@ pipeline {
                 unstash 'variables'
                 writeFile(file: "${env.WORKSPACE_TMP}/deploy-service.sh", text: deployScript, encoding: 'Base64')
                 container('kubectl') {
-                    sh "sh \"\$WORKSPACE_TMP/deploy-service.sh\" ${namespace} ${deployment} ${service} ${image} ${targetEnvironment}"
+                    sh "sh \"\$WORKSPACE_TMP/deploy-service.sh\" ${namespace} ${deployment} ${service} ${image}"
                 }
+            }
+            post {
+                failure { archiveArtifacts(artifacts: 'rollback-triage.json', allowEmptyArchive: true) }
             }
         }
     }

@@ -136,6 +136,9 @@ pipeline {
                     sh "sh \"\$WORKSPACE_TMP/deploy-service.sh\" ${namespace} ${deployment} ${service} ${image}"
                 }
             }
+            post {
+                failure { archiveArtifacts(artifacts: 'rollback-triage.json', allowEmptyArchive: true) }
+            }
         }
     }
 }

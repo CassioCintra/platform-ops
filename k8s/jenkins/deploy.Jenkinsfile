@@ -61,6 +61,9 @@ pipeline {
                     currentBuild.description = "${service} ${readFile('deploy-result.txt').trim()}"
                 }
             }
+            post {
+                failure { archiveArtifacts(artifacts: 'rollback-triage.json', allowEmptyArchive: true) }
+            }
         }
     }
 }

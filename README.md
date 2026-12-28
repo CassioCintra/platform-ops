@@ -134,14 +134,14 @@ Ele não tem relação com os ambientes `dev`, `staging` e `prod` das flags, que
 | `./scripts/cluster/create.sh` | Cria o cluster, gera as senhas e publica os serviços |
 | `./scripts/cluster/deploy.sh ms-auth` | Constrói e publica um serviço; sem argumentos, publica todos |
 | `./scripts/cluster/apply.sh` | Reaplica os manifestos com as imagens que já estão rodando e as variáveis da `main` |
-| `./scripts/cluster/jenkins.sh` | Instala ou atualiza o Jenkins e o `ai-triage`, mantendo a versão do `ai-triage` que já estiver rodando |
+| `./scripts/cluster/jenkins.sh` | Instala ou atualiza o Jenkins, o `ai-triage` e o banco dele, mantendo a versão do `ai-triage` que já estiver rodando |
 | `./scripts/cluster/observability.sh` | Instala ou atualiza o Grafana e o Loki |
 | `./scripts/cluster/alerts-email.sh <e-mail>` | Liga os avisos do Grafana por e-mail (usa a chave do Resend do Secret `switchboard`) |
 | `./scripts/cluster/open-jenkins-grafana.sh` | Mostra as senhas do Jenkins e do Grafana e abre os dois no navegador, até o Ctrl+C |
 | `./scripts/cluster/credentials.sh` | Pede os tokens do Docker Hub e do GitHub e os guarda para os releases |
 | `./scripts/cluster/email-key.sh` | Pede a chave de API do Resend, guarda no Secret `switchboard` e reinicia o `ms-workspace-management` |
 | `./scripts/cluster/discord-webhook.sh` | Pede a URL do webhook do Discord que recebe os avisos de rollback e a guarda no Secret `ai-triage` |
-| `./scripts/cluster/ollama.sh` | Deixa o Ollama desta máquina acessível ao cluster, só com modelos locais, e baixa o modelo do `ai-triage` (pede a senha de administrador) |
+| `./scripts/cluster/ollama.sh` | Deixa o Ollama desta máquina acessível ao cluster, só com modelos locais, e baixa os modelos do `ai-triage` (pede a senha de administrador) |
 | `./scripts/cluster/user-ids.sh <versão do ms-auth>` | Virada do `sub` para o UUID: tira o dashboard do ar, espera o ms-auth informado, troca nome de usuário por UUID nos bancos do workspace e da auditoria, apaga as sessões e volta o dashboard |
 | `./scripts/cluster/e2e.sh [imagem...]` | Teste ponta a ponta em uma cópia temporária, trocando só as imagens informadas (`KEEP=1` a mantém) |
 | `k3d cluster stop switchboard` / `start` | Desliga e liga, mantendo os dados |
@@ -184,6 +184,7 @@ Sem commits desses tipos, não faz nada; se a versão da `main` já foi publicad
 - **Deploy manual:** o job `deploy` ("Construir com parâmetros") pede o serviço e a versão (`0.4.0`), e com a versão em branco usa a que está rodando. Ele confere se a imagem existe no Docker Hub e faz o deploy com as variáveis da `main`, sem testar nem gerar imagem. Serve para levar uma mudança só de variáveis (commit `chore`) e para voltar a uma versão anterior. Ao voltar para antes de uma variável renomeada, a versão antiga não encontra o nome antigo: mantenha os dois nomes por um tempo.
 - **Triagem do rollback:** antes de voltar a versão, o deploy lê o estado, os eventos e os logs do pod que falhou; depois, envia tudo ao `ai-triage`, no namespace `jenkins`. Ele esconde os segredos, devolve a causa provável e avisa no Discord. A resposta fica na página da build, em `rollback-triage.json`. O texto original não é impresso nem arquivado. Se o `ai-triage` não responder, o rollback acontece do mesmo jeito, sem diagnóstico.
 - **Sugestão da IA:** quando as regras do `ai-triage` não acham a causa, um modelo local sugere uma, em um segundo aviso no Discord. O Ollama roda direto na máquina, para usar a placa de vídeo, e atende só no endereço da rede do k3d (`172.18.0.1:11434`). No terminal, use `OLLAMA_HOST=172.18.0.1 ollama list`. Ele não tem senha: qualquer pod do cluster consegue usá-lo. Com o Ollama desligado, valem as regras. Se o cluster for recriado com outro endereço, o `ollama.sh` avisa.
+- **Histórico de falhas:** o segundo aviso também mostra a falha anterior mais parecida. Fica em um Postgres próprio, com `pgvector`, no namespace `jenkins`, para a triagem não depender do banco dos serviços. Só o `ai-triage` o alcança, e a senha é gerada pelo `jenkins.sh` no Secret `ai-triage-postgres`. Sem o banco, a triagem continua sem o histórico. Para consultar: `kubectl -n jenkins exec -it ai-triage-postgres-0 -- psql -U ai_triage`.
 - **Manifestos:** o resto do que está em `k8s/` aqui é aplicado com `apply.sh`.
 
 ### Observabilidade

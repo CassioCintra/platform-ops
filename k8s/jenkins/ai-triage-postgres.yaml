@@ -1,0 +1,49 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-triage-postgres
+  namespace: jenkins
+spec:
+  selector: {app: ai-triage-postgres}
+  ports: [{port: 5432, targetPort: 5432}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ai-triage-postgres
+  namespace: jenkins
+spec:
+  serviceName: ai-triage-postgres
+  selector: {matchLabels: {app: ai-triage-postgres}}
+  template:
+    metadata: {labels: {app: ai-triage-postgres}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {runAsNonRoot: true, runAsUser: 999, runAsGroup: 999, fsGroup: 999}
+      containers:
+        - name: postgres
+          image: pgvector/pgvector:pg16
+          env:
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+            - {name: POSTGRES_USER, value: ai_triage}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: ai-triage-postgres, key: POSTGRES_PASSWORD}}
+          ports: [{containerPort: 5432}]
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            exec: {command: [psql, -h, 127.0.0.1, -U, ai_triage, -c, select 1]}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 1Gi}}
